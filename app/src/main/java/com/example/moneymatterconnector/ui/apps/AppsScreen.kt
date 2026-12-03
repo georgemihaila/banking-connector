@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -252,18 +253,24 @@ private fun AccountSheet(
 ) {
     val defaultName = accounts.firstOrNull { it.id == defaultId }?.name ?: stringResource(R.string.not_set)
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(bottom = 24.dp)) {
-            Text(
-                stringResource(R.string.apps_account_title),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            )
-            AccountOption(
-                text = stringResource(R.string.apps_use_default, defaultName),
-                selected = selectedId == null,
-                onClick = { onSelect(null) },
-            )
-            accounts.forEach { acc ->
+        // Lazy and scrollable, so a long account list scrolls inside the sheet instead of running off the bottom.
+        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            item {
+                // Same start inset as the rows' text, so the title lines up with the options.
+                Text(
+                    stringResource(R.string.apps_account_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            item {
+                AccountOption(
+                    text = stringResource(R.string.apps_use_default, defaultName),
+                    selected = selectedId == null,
+                    onClick = { onSelect(null) },
+                )
+            }
+            items(accounts) { acc ->
                 AccountOption(text = acc.name, selected = selectedId == acc.id, onClick = { onSelect(acc.id) })
             }
         }
