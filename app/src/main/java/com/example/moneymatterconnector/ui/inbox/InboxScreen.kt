@@ -40,6 +40,8 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -53,6 +55,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.ui.components.CardListItem
+import com.example.moneymatterconnector.ui.components.CategoryPickerSheet
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.ui.components.AmountText
@@ -82,6 +85,7 @@ fun InboxScreen(vm: InboxViewModel = hiltViewModel()) {
         onRetryQueue = vm::onRetryQueue,
         onSwipe = vm::onSwipe,
         onUndo = vm::onUndo,
+        onSetCategory = vm::onSetCategory,
     )
 }
 
@@ -95,6 +99,7 @@ fun InboxContent(
     onRetryQueue: () -> Unit,
     onSwipe: (TransactionRecord, Boolean) -> Unit,
     onUndo: (Long) -> Unit,
+    onSetCategory: (TransactionRecord, String?) -> Unit,
 ) {
     val queue = state.queuedCount
     val outbox = state.outbox
@@ -104,6 +109,8 @@ fun InboxContent(
     val snackbar = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // The pending transaction whose category is being changed, if any.
+    var changing by remember { mutableStateOf<TransactionRecord?>(null) }
 
     // Swiped-away items are hidden by the ViewModel until their undo window ends.
     val visiblePending = state.pending
@@ -130,6 +137,18 @@ fun InboxContent(
         stringResource(R.string.inbox_tab_queue, queue),
         stringResource(R.string.inbox_tab_sent, sent.size),
     )
+
+    changing?.let { tx ->
+        CategoryPickerSheet(
+            categories = categories,
+            selectedId = tx.categoryId,
+            onSelect = { id ->
+                changing = null
+                onSetCategory(tx, id)
+            },
+            onDismiss = { changing = null },
+        )
+    }
 
     TopLevelScaffold(title = stringResource(R.string.tab_inbox)) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -160,6 +179,7 @@ fun InboxContent(
                             onApprove = { onApprove(tx) },
                             onReject = { onReject(tx) },
                             onSwipe = { approve -> decideBySwipe(tx, approve) },
+                            onOpen = { changing = tx },
                             modifier = Modifier.animateItem(),
                         )
                     }
@@ -271,6 +291,7 @@ private fun SwipeableTransactionCard(
     onApprove: () -> Unit,
     onReject: () -> Unit,
     onSwipe: (approve: Boolean) -> Unit,
+    onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state = rememberSwipeToDismissBoxState(
@@ -314,7 +335,9 @@ private fun SwipeableTransactionCard(
             }
         },
     ) {
+        // Tapping the card opens the category picker; the buttons and swipes still approve or reject.
         Card(
+            onClick = onOpen,
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),

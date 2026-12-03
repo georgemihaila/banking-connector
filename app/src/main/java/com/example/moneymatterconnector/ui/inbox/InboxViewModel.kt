@@ -88,6 +88,11 @@ class InboxViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InboxUiState())
 
+    /** Changes a pending transaction's category, and the category of the rule that made it, if it has one. */
+    fun onSetCategory(tx: TransactionRecord, categoryId: String?) = viewModelScope.launch {
+        transactions.setCategory(tx, categoryId, alsoRule = true)
+    }
+
     fun onApprove(tx: TransactionRecord) = viewModelScope.launch { transactions.approve(tx) }
     fun onReject(tx: TransactionRecord) = viewModelScope.launch { transactions.reject(tx) }
     fun onRetryQueue() = viewModelScope.launch { transactions.retryQueue() }
