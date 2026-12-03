@@ -1,6 +1,7 @@
 package com.example.moneymatterconnector.ui.settings
 
 import androidx.lifecycle.ViewModel
+import com.example.moneymatterconnector.data.Settings
 import com.example.moneymatterconnector.data.repository.SettingsRepository
 import com.example.moneymatterconnector.net.ClaudePrompts
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -56,7 +57,8 @@ class ClaudeSettingsViewModel @Inject constructor(
         val f = form.value
         settings.saveClaude(
             key = f.key,
-            model = f.model,
+            // A blank model would make every Claude call fail, so it falls back to the default.
+            model = f.model.ifBlank { Settings.DEFAULT_MODEL },
             // A blank prompt would send Claude no instructions at all, so it falls back to the default.
             systemPrompt = f.systemPrompt.ifBlank { ClaudePrompts.SYSTEM },
             regexPrompt = f.regexPrompt.ifBlank { ClaudePrompts.REGEX },

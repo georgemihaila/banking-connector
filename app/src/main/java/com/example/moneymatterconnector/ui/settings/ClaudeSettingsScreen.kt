@@ -17,8 +17,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.ui.components.FormColumn
+import com.example.moneymatterconnector.net.ClaudeModels
 import com.example.moneymatterconnector.ui.components.MutedText
 import com.example.moneymatterconnector.ui.components.PasswordField
+import com.example.moneymatterconnector.ui.components.PickerField
 import com.example.moneymatterconnector.ui.components.SaveAction
 import com.example.moneymatterconnector.ui.components.SubPageScaffold
 
@@ -72,12 +74,11 @@ private fun ClaudeSettingsContent(
                 onToggleVisible = onToggleShowKey,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
-                value = state.model,
-                onValueChange = onModelChange,
-                label = { Text(stringResource(R.string.settings_claude_model)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+            PickerField(
+                label = stringResource(R.string.settings_claude_model),
+                selectedId = state.model,
+                options = ClaudeModels.options(state.model),
+                onSelect = { id -> id?.let(onModelChange) },
             )
             MutedText(stringResource(R.string.settings_claude_prompt_hint))
             PromptField(
