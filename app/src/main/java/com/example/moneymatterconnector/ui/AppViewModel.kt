@@ -61,6 +61,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /** Sets the MoneyMatter account for one app. Null means "use the default account in Settings". */
+    fun setAppAccount(app: InstalledApp, accountId: String?) = viewModelScope.launch {
+        val existing = db.apps().get(app.packageName)
+        db.apps().upsert(
+            MonitoredApp(app.packageName, app.label, existing?.enabled ?: true, accountId)
+        )
+    }
+
     fun setRuleEnabled(rule: ParseRule, enabled: Boolean) = viewModelScope.launch {
         db.rules().setEnabled(rule.id, enabled)
     }

@@ -1,6 +1,20 @@
 package com.example.moneymatterconnector.ui
 
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import com.example.moneymatterconnector.net.Account
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.RadioButton
@@ -202,8 +216,13 @@ fun AppsScreen(vm: AppViewModel = viewModel()) {
 
     LaunchedEffect(Unit) { installed = vm.installedApps() }
 
-    val enabled = monitored.filter { it.enabled }.associateBy { it.packageName }
-    val shown = installed.filter { it.label.contains(query, ignoreCase = true) }
+    val selectedPkgs = monitored.filter { it.enabled }.map { it.packageName }.toSet()
+    val selected = monitored.filter { it.enabled }.sortedBy { it.label.lowercase() }
+    val accounts = vm.settings.accounts
+    val defaultAccount = vm.settings.defaultAccountId
+    val available = installed
+        .filter { it.packageName !in selectedPkgs }
+        .filter { it.label.contains(query, ignoreCase = true) }
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -223,19 +242,106 @@ fun AppsScreen(vm: AppViewModel = viewModel()) {
                 singleLine = true,
             )
         }
-        items(shown, key = { it.packageName }) { app ->
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(app.label)
-                    Text(app.packageName, style = MaterialTheme.typography.bodySmall)
+        if (selected.isNotEmpty()) {
+            item { Text("Selected (${selected.size})", style = MaterialTheme.typography.titleMedium) }
+            items(selected, key = { "sel-${it.packageName}" }) { m ->
+                val app = InstalledApp(m.packageName, m.label)
+                Column {
+                    AppRow(app, checked = true) { vm.setAppEnabled(app, it) }
+                    AccountPicker(
+                        selectedId = m.accountId,
+                        accounts = accounts,
+                        defaultId = defaultAccount,
+                        onSelect = { vm.setAppAccount(app, it) },
+                    )
                 }
-                Switch(
-                    checked = enabled.containsKey(app.packageName),
-                    onCheckedChange = { vm.setAppEnabled(app, it) },
+            }
+        }
+        item {
+            Spacer(Modifier.height(8.dp))
+            Text("Add apps", style = MaterialTheme.typography.titleMedium)
+        }
+        items(available, key = { "avail-${it.packageName}" }) { app ->
+            AppRow(app, checked = false) { vm.setAppEnabled(app, it) }
+        }
+    }
+}
+
+@Composable
+private fun AppRow(app: InstalledApp, checked: Boolean, onToggle: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val icon by produceState<ImageBitmap?>(initialValue = null, app.packageName) {
+        value = withContext(Dispatchers.IO) { loadIcon(context, app.packageName) }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable { onToggle(!checked) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val bitmap = icon
+        if (bitmap != null) {
+            Image(bitmap = bitmap, contentDescription = null, modifier = Modifier.size(40.dp))
+        } else {
+            Spacer(Modifier.size(40.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(app.label)
+            Text(app.packageName, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+private fun loadIcon(context: Context, pkg: String): ImageBitmap? = try {
+    context.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap()
+} catch (e: PackageManager.NameNotFoundException) {
+    null
+}
+
+@Composable
+private fun AccountPicker(
+    selectedId: String?,
+    accounts: List<Account>,
+    defaultId: String?,
+    onSelect: (String?) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val defaultName = accounts.firstOrNull { it.id == defaultId }?.name ?: "not set"
+    val currentName = accounts.firstOrNull { it.id == selectedId }?.name
+
+    Box(Modifier.padding(start = 52.dp)) {
+        if (accounts.isEmpty()) {
+            Text(
+                "Load accounts with Save & test in Settings",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        } else {
+            TextButton(onClick = { open = true }) {
+                Text(
+                    if (currentName != null) "Account: $currentName"
+                    else "Account: default ($defaultName)"
                 )
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                DropdownMenuItem(
+                    text = { Text("Use default ($defaultName)") },
+                    onClick = {
+                        onSelect(null)
+                        open = false
+                    },
+                )
+                accounts.forEach { acc ->
+                    DropdownMenuItem(
+                        text = { Text(acc.name) },
+                        onClick = {
+                            onSelect(acc.id)
+                            open = false
+                        },
+                    )
+                }
             }
         }
     }
