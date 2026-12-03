@@ -20,10 +20,18 @@ import com.example.moneymatterconnector.pipeline.RuleDrafter
 import com.example.moneymatterconnector.pipeline.RulePreview
 import com.example.moneymatterconnector.work.SendWork
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class InstalledApp(val packageName: String, val label: String)
+
+/** A swipe decision that is not final yet. It is committed when its timer ends, or at once if another decision replaces it. */
+private class PendingDecision(val tx: TransactionRecord, val approve: Boolean, val job: Job)
 
 /** What a simulated notification did. [status] is null when the run failed before a result was stored. */
 data class SimulationResult(
@@ -67,6 +75,42 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
         android.net.Uri.parse("package:${getApplication<Application>().packageName}"),
     )
+
+    private val undecided = LinkedHashMap<Long, PendingDecision>()
+    private val _hiddenIds = MutableStateFlow<Set<Long>>(emptySet())
+
+    /** Transactions with a swipe decision still inside its undo window. The inbox hides them meanwhile. */
+    val hiddenIds: StateFlow<Set<Long>> = _hiddenIds.asStateFlow()
+
+    /**
+     * Approves or rejects after the undo window. Until then the transaction is only hidden, so [undoDecision]
+     * can bring it back. Making a second decision commits the first one straight away.
+     */
+    fun decideWithUndo(tx: TransactionRecord, approve: Boolean) {
+        undecided.keys.toList().forEach { commitDecision(it) }
+        val job = viewModelScope.launch {
+            delay(UNDO_WINDOW_MS)
+            commitDecision(tx.id)
+        }
+        undecided[tx.id] = PendingDecision(tx, approve, job)
+        _hiddenIds.value = _hiddenIds.value + legIds(tx)
+    }
+
+    /** Cancels a swipe decision that has not been committed yet. */
+    fun undoDecision(txId: Long) {
+        val decision = undecided.remove(txId) ?: return
+        decision.job.cancel()
+        _hiddenIds.value = _hiddenIds.value - legIds(decision.tx)
+    }
+
+    private fun commitDecision(txId: Long) {
+        val decision = undecided.remove(txId) ?: return
+        decision.job.cancel()
+        _hiddenIds.value = _hiddenIds.value - legIds(decision.tx)
+        if (decision.approve) approve(decision.tx) else reject(decision.tx)
+    }
+
+    private fun legIds(tx: TransactionRecord): Set<Long> = setOfNotNull(tx.id, tx.pairId)
 
     /** Approving a transaction sends it and marks its rule as trusted, so similar ones send without review. */
     /** Approving a transfer leg approves its other leg too. Only items still waiting for review are sent. */
@@ -207,5 +251,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .filter { pm.getLaunchIntentForPackage(it.packageName) != null }
             .map { InstalledApp(it.packageName, pm.getApplicationLabel(it).toString()) }
             .sortedBy { it.label.lowercase() }
+    }
+
+    private companion object {
+        /** How long a swipe can be undone before it is sent or rejected for real. */
+        const val UNDO_WINDOW_MS = 5_000L
     }
 }

@@ -1,0 +1,338 @@
+package com.example.moneymatterconnector.ui.home
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.moneymatterconnector.R
+import com.example.moneymatterconnector.data.CapturedNotification
+import com.example.moneymatterconnector.data.NotifStatus
+import com.example.moneymatterconnector.data.TransactionRecord
+import com.example.moneymatterconnector.data.TxState
+import com.example.moneymatterconnector.ui.AppViewModel
+import com.example.moneymatterconnector.ui.PermissionsCard
+import com.example.moneymatterconnector.ui.components.AmountText
+import com.example.moneymatterconnector.ui.components.CategoryPickerSheet
+import com.example.moneymatterconnector.ui.components.DayHeader
+import com.example.moneymatterconnector.ui.components.EmptyState
+import com.example.moneymatterconnector.ui.components.SectionTitle
+import com.example.moneymatterconnector.ui.components.StatusPill
+import com.example.moneymatterconnector.ui.components.Tone
+import com.example.moneymatterconnector.ui.components.TopLevelScaffold
+import com.example.moneymatterconnector.ui.components.categoryPath
+import com.example.moneymatterconnector.ui.components.groupByDay
+import com.example.moneymatterconnector.ui.components.listContentPadding
+import com.example.moneymatterconnector.ui.components.notifStatusLabel
+import com.example.moneymatterconnector.ui.components.notifStatusTone
+import com.example.moneymatterconnector.ui.components.relativeTime
+import com.example.moneymatterconnector.ui.components.rememberResumeKey
+import com.example.moneymatterconnector.ui.components.rowColors
+import com.example.moneymatterconnector.ui.components.shortDateTime
+import com.example.moneymatterconnector.ui.components.txStateLabel
+
+/** Overview: listener status, the permissions warning, a summary of what needs you, and recent notifications. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HomeScreen(vm: AppViewModel = viewModel(), onOpenInbox: () -> Unit) {
+    val recent by vm.recent.collectAsStateWithLifecycle(initialValue = emptyList())
+    val queue by vm.queueCount.collectAsStateWithLifecycle(initialValue = 0)
+    val pending by vm.pending.collectAsStateWithLifecycle(initialValue = emptyList())
+    val transactions by vm.transactions.collectAsStateWithLifecycle(initialValue = emptyList())
+    val txById = remember(transactions) { transactions.associateBy { it.id } }
+    val categories = vm.settings.categories
+    val resume = rememberResumeKey()
+    val listening = remember(resume) { vm.listenerEnabled() }
+    var selected by remember { mutableStateOf<CapturedNotification?>(null) }
+    var changing by remember { mutableStateOf<TransactionRecord?>(null) }
+    // Set after a category is picked for a rule-made transaction: asks whether the rule should change too.
+    var chosen by remember { mutableStateOf<Pair<TransactionRecord, String?>?>(null) }
+
+    changing?.let { tx ->
+        CategoryPickerSheet(
+            categories = categories,
+            selectedId = tx.categoryId,
+            onSelect = { id ->
+                changing = null
+                if (tx.ruleId == null) vm.setTransactionCategory(tx, id, alsoRule = false) else chosen = tx to id
+            },
+            onDismiss = { changing = null },
+        )
+    }
+    chosen?.let { (tx, id) ->
+        AlertDialog(
+            onDismissRequest = { chosen = null },
+            title = { Text(stringResource(R.string.home_also_rule_title)) },
+            text = { Text(stringResource(R.string.home_also_rule_text)) },
+            confirmButton = {
+                Button(onClick = {
+                    vm.setTransactionCategory(tx, id, alsoRule = true)
+                    chosen = null
+                }) { Text(stringResource(R.string.action_rule_too)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    vm.setTransactionCategory(tx, id, alsoRule = false)
+                    chosen = null
+                }) { Text(stringResource(R.string.action_this_one_only)) }
+            },
+        )
+    }
+    selected?.let { n ->
+        val tx = n.transactionId?.let { txById[it] }
+        NotificationSheet(
+            n = n,
+            tx = tx,
+            categoryName = tx?.categoryId?.let { categoryPath(categories, it) },
+            onChangeCategory = {
+                selected = null
+                changing = tx
+            },
+            onDismiss = { selected = null },
+        )
+    }
+
+    TopLevelScaffold(title = stringResource(R.string.tab_home)) { padding ->
+        LazyColumn(
+            contentPadding = listContentPadding(padding),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item { ListenerStatusRow(listening = listening, lastConnectedAt = vm.settings.lastConnectedAt) }
+            item { PermissionsCard(vm) }
+            item {
+                SummaryCard(
+                    waiting = pending.size,
+                    queued = queue,
+                    lastCapturedAt = vm.settings.lastCapturedAt,
+                    onWaitingClick = onOpenInbox,
+                )
+            }
+            if (recent.isEmpty()) {
+                item {
+                    EmptyState(
+                        icon = Icons.Filled.Notifications,
+                        title = stringResource(R.string.home_empty_title),
+                        body = stringResource(R.string.home_empty_body),
+                    )
+                }
+            } else {
+                item { SectionTitle(stringResource(R.string.home_recent)) }
+                groupByDay(recent) { it.postedAt }.forEach { (day, group) ->
+                    stickyHeader(key = "day-$day") { DayHeader(day) }
+                    items(group, key = { it.id }) { n ->
+                        NotificationRow(
+                            n = n,
+                            tx = n.transactionId?.let { txById[it] },
+                            onClick = { selected = n },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListenerStatusRow(listening: Boolean, lastConnectedAt: Long) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusPill(
+            label = stringResource(if (listening) R.string.home_listening else R.string.home_not_listening),
+            tone = if (listening) Tone.SUCCESS else Tone.ERROR,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = stringResource(
+                R.string.home_last_connected,
+                if (lastConnectedAt == 0L) stringResource(R.string.time_never) else relativeTime(lastConnectedAt),
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SummaryCard(waiting: Int, queued: Int, lastCapturedAt: Long, onWaitingClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.home_summary), style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile(
+                    value = waiting.toString(),
+                    label = stringResource(R.string.home_waiting_review),
+                    onClick = onWaitingClick,
+                    modifier = Modifier.weight(1f),
+                )
+                StatTile(
+                    value = queued.toString(),
+                    label = stringResource(R.string.home_queued),
+                    modifier = Modifier.weight(1f),
+                )
+                StatTile(
+                    value = if (lastCapturedAt == 0L) stringResource(R.string.time_never) else relativeTime(lastCapturedAt),
+                    label = stringResource(R.string.home_last_capture),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatTile(value: String, label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    Surface(
+        modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun NotificationRow(
+    n: CapturedNotification,
+    tx: TransactionRecord?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ListItem(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick),
+        colors = rowColors(),
+        overlineContent = { Text(n.appLabel, style = MaterialTheme.typography.labelSmall) },
+        headlineContent = {
+            Text(n.title.ifBlank { stringResource(R.string.notif_no_title) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        supportingContent = { Text(n.text, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        trailingContent = {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                StatusPill(label = notifStatusLabel(n.status), tone = notifStatusTone(n.status))
+                Text(
+                    relativeTime(n.postedAt),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NotificationSheet(
+    n: CapturedNotification,
+    tx: TransactionRecord?,
+    categoryName: String?,
+    onChangeCategory: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val created = tx != null && n.status == NotifStatus.TRANSACTION
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    n.appLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                StatusPill(label = notifStatusLabel(n.status), tone = notifStatusTone(n.status))
+            }
+            Text(n.title.ifBlank { stringResource(R.string.notif_no_title) }, style = MaterialTheme.typography.titleLarge)
+            Text(n.text, style = MaterialTheme.typography.bodyLarge)
+            n.note?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(
+                shortDateTime(n.postedAt),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (tx != null && created) {
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AmountText(
+                        amountMinor = tx.amountMinor,
+                        currencyCode = tx.currency,
+                        type = tx.type,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    StatusPill(label = txStateLabel(tx.state))
+                }
+                Text(
+                    stringResource(R.string.notif_category, categoryName ?: stringResource(R.string.notif_category_none)),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (tx.state == TxState.SENT) {
+                    Text(
+                        stringResource(R.string.notif_sent_in_moneymatter),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Button(onClick = onChangeCategory) { Text(stringResource(R.string.action_change_category)) }
+                }
+            }
+        }
+    }
+}

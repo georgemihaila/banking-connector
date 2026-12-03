@@ -1,4 +1,4 @@
-package com.example.moneymatterconnector.ui
+package com.example.moneymatterconnector.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,13 +16,14 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +31,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.net.Category
 
 private class CategoryNode(val category: Category) {
@@ -66,11 +70,12 @@ fun categoryPath(categories: List<Category>, id: String): String {
 }
 
 /**
- * Pop-up for choosing a category. Shows the categories as a tree you can expand, or a flat list of
- * matching paths when you type in the search box.
+ * Bottom sheet for choosing a category. Shows the categories as a tree you can expand, or a flat
+ * list of matching paths when you type in the search box.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CategoryPickerDialog(
+fun CategoryPickerSheet(
     categories: List<Category>,
     selectedId: String?,
     onSelect: (String?) -> Unit,
@@ -79,71 +84,71 @@ fun CategoryPickerDialog(
     var query by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(categories.map { it.id }.toSet()) }
     val roots = remember(categories) { buildTree(categories) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Choose category") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text("Search") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(Modifier.fillMaxWidth().height(400.dp)) {
-                    item {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            Text(
+                stringResource(R.string.category_title),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text(stringResource(R.string.search)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+                item {
+                    CategoryRow(
+                        name = stringResource(R.string.category_let_claude_decide),
+                        depth = 0,
+                        selected = selectedId == null,
+                        expandable = false,
+                        expanded = false,
+                        onToggle = {},
+                        onClick = { onSelect(null) },
+                    )
+                }
+                if (query.isBlank()) {
+                    val visible = mutableListOf<Pair<CategoryNode, Int>>()
+                    flatten(roots, expanded, 0, visible)
+                    items(visible, key = { it.first.category.id }) { (node, depth) ->
+                        val id = node.category.id
                         CategoryRow(
-                            name = "Let Claude decide",
+                            name = node.category.name,
+                            depth = depth,
+                            selected = selectedId == id,
+                            expandable = node.children.isNotEmpty(),
+                            expanded = id in expanded,
+                            onToggle = { expanded = if (id in expanded) expanded - id else expanded + id },
+                            onClick = { onSelect(id) },
+                        )
+                    }
+                } else {
+                    val matches = categories
+                        .map { it to categoryPath(categories, it.id) }
+                        .filter { (_, path) -> path.contains(query, ignoreCase = true) }
+                        .sortedBy { it.second.lowercase() }
+                    items(matches, key = { it.first.id }) { (category, path) ->
+                        CategoryRow(
+                            name = path,
                             depth = 0,
-                            selected = selectedId == null,
+                            selected = selectedId == category.id,
                             expandable = false,
                             expanded = false,
                             onToggle = {},
-                            onClick = { onSelect(null) },
+                            onClick = { onSelect(category.id) },
                         )
-                    }
-                    if (query.isBlank()) {
-                        val visible = mutableListOf<Pair<CategoryNode, Int>>()
-                        flatten(roots, expanded, 0, visible)
-                        items(visible, key = { it.first.category.id }) { (node, depth) ->
-                            val id = node.category.id
-                            CategoryRow(
-                                name = node.category.name,
-                                depth = depth,
-                                selected = selectedId == id,
-                                expandable = node.children.isNotEmpty(),
-                                expanded = id in expanded,
-                                onToggle = { expanded = if (id in expanded) expanded - id else expanded + id },
-                                onClick = { onSelect(id) },
-                            )
-                        }
-                    } else {
-                        val matches = categories
-                            .map { it to categoryPath(categories, it.id) }
-                            .filter { (_, path) -> path.contains(query, ignoreCase = true) }
-                            .sortedBy { it.second.lowercase() }
-                        items(matches, key = { it.first.id }) { (category, path) ->
-                            CategoryRow(
-                                name = path,
-                                depth = 0,
-                                selected = selectedId == category.id,
-                                expandable = false,
-                                expanded = false,
-                                onToggle = {},
-                                onClick = { onSelect(category.id) },
-                            )
-                        }
                     }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+        }
+    }
 }
 
 private fun flatten(
@@ -179,7 +184,7 @@ private fun CategoryRow(
             IconButton(onClick = onToggle) {
                 Icon(
                     imageVector = if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ChevronRight,
-                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    contentDescription = stringResource(if (expanded) R.string.action_collapse else R.string.action_expand),
                 )
             }
         } else {
@@ -192,7 +197,7 @@ private fun CategoryRow(
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         )
         if (selected) {
-            Icon(Icons.Filled.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.category_selected), tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
