@@ -145,6 +145,10 @@
     <string name="settings_claude_key">Anthropic API key</string>
     <string name="settings_claude_key_set">Key set · %1$s</string>
     <string name="settings_claude_model">Model</string>
+    <string name="settings_claude_prompt_hint">Sent to Claude with every notification no rule matches. Claude must still reply with the JSON keys, or the notification is not read. An emptied box uses the default.</string>
+    <string name="settings_claude_system_prompt">Classification instructions</string>
+    <string name="settings_claude_regex_prompt">Regex instructions</string>
+    <string name="settings_claude_prompt_reset">Reset to default</string>
     <string name="settings_currency">Default currency</string>
     <string name="settings_dedup_label">Duplicate window (minutes)</string>
     <string name="settings_default_account">Default account</string>

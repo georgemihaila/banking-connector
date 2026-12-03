@@ -22,6 +22,8 @@ data class SettingsSnapshot(
     val password: String,
     val claudeKey: String,
     val claudeModel: String,
+    val claudeSystemPrompt: String,
+    val claudeRegexPrompt: String,
     val defaultCurrency: String,
     val defaultAccountId: String?,
     val reviewMode: ReviewMode,
@@ -64,9 +66,11 @@ class SettingsRepository @Inject constructor(
         settings.autoImportTagId = null // the tag belongs to a server; look it up again on the next send
     }
 
-    fun saveClaude(key: String, model: String) {
+    fun saveClaude(key: String, model: String, systemPrompt: String, regexPrompt: String) {
         settings.claudeKey = key
         settings.claudeModel = model
+        settings.claudeSystemPrompt = systemPrompt
+        settings.claudeRegexPrompt = regexPrompt
     }
 
     fun setDefaultAccount(accountId: String?) {
@@ -91,6 +95,8 @@ class SettingsRepository @Inject constructor(
         password = settings.password,
         claudeKey = settings.claudeKey,
         claudeModel = settings.claudeModel,
+        claudeSystemPrompt = settings.claudeSystemPrompt,
+        claudeRegexPrompt = settings.claudeRegexPrompt,
         defaultCurrency = settings.defaultCurrency,
         defaultAccountId = settings.defaultAccountId,
         reviewMode = settings.reviewMode,
