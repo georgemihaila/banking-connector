@@ -1,6 +1,8 @@
 package com.example.moneymatterconnector.ui.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,9 +57,16 @@ fun ResultText(message: String, ok: Boolean) {
     }
 }
 
-/** Makes a row clickable when [onClick] is given; without it the row is inert. */
-fun Modifier.clickableIf(onClick: (() -> Unit)?): Modifier =
-    if (onClick == null) this else clickable(onClick = onClick)
+/**
+ * Makes a row clickable when [onClick] is given, and responds to a long press when [onLongClick] is given.
+ * Without either, the row is inert.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.clickableIf(onClick: (() -> Unit)?, onLongClick: (() -> Unit)? = null): Modifier = when {
+    onLongClick != null -> combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick)
+    onClick == null -> this
+    else -> clickable(onClick = onClick)
+}
 
 /**
  * A list row drawn as a rounded card with the shared row colours. Pass [onClick] to make the whole row
@@ -68,6 +77,7 @@ fun CardListItem(
     headline: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     overline: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
     supporting: (@Composable () -> Unit)? = null,
@@ -75,7 +85,7 @@ fun CardListItem(
 ) {
     ListItem(
         headlineContent = headline,
-        modifier = modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickableIf(onClick),
+        modifier = modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickableIf(onClick, onLongClick),
         colors = rowColors(),
         overlineContent = overline,
         leadingContent = leading,

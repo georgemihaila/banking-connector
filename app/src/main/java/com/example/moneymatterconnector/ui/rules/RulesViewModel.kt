@@ -39,4 +39,8 @@ class RulesViewModel @Inject constructor(
     fun setEnabled(rule: ParseRule, enabled: Boolean) = viewModelScope.launch { rules.setEnabled(rule, enabled) }
 
     fun delete(rule: ParseRule) = viewModelScope.launch { rules.delete(rule) }
+
+    fun setEnabledSelected(ids: Set<Long>, enabled: Boolean) = viewModelScope.launch { rules.setEnabledIn(ids, enabled) }
+
+    fun deleteSelected(ids: Set<Long>) = viewModelScope.launch { rules.deleteIn(ids) }
 }

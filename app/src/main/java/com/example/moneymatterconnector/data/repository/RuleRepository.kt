@@ -23,6 +23,16 @@ class RuleRepository @Inject constructor(
 
     suspend fun delete(rule: ParseRule) = rules.delete(rule.id)
 
+    /** Switches several rules on or off at once. */
+    suspend fun setEnabledIn(ids: Collection<Long>, enabled: Boolean) {
+        if (ids.isNotEmpty()) rules.setEnabledIn(ids.toList(), enabled)
+    }
+
+    /** Deletes several rules at once. */
+    suspend fun deleteIn(ids: Collection<Long>) {
+        if (ids.isNotEmpty()) rules.deleteIn(ids.toList())
+    }
+
     /** Asks Claude for a rule. Creates nothing. */
     suspend fun suggest(request: RuleRequest): RulePreview = drafter.suggest(request)
 

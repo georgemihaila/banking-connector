@@ -47,6 +47,7 @@ fun TopLevelScaffold(
     title: String,
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -60,6 +61,7 @@ fun TopLevelScaffold(
             )
         },
         floatingActionButton = floatingActionButton,
+        bottomBar = bottomBar,
         snackbarHost = { SnackbarHost(LocalSnackbarHostState.current) },
         content = content,
     )

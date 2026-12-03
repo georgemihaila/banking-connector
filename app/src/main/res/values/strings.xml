@@ -134,6 +134,19 @@
     <string name="rules_empty_title">No rules yet</string>
     <string name="rules_intro">Regular expressions that read notifications. Claude writes them for new formats; you can switch them off or delete them.</string>
     <string name="rules_new">New rule</string>
+    <plurals name="rules_selected">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <plurals name="rules_delete_many_title">
+        <item quantity="one">Delete %d rule?</item>
+        <item quantity="other">Delete %d rules?</item>
+    </plurals>
+    <string name="rules_delete_many_body">The rules stop matching new notifications. Transactions they already made stay.</string>
+    <string name="action_select_all">Select all</string>
+    <string name="action_select_none">Clear</string>
+    <string name="action_enable">Enable</string>
+    <string name="action_disable">Disable</string>
     <string name="search">Search</string>
     <string name="settings_allowed">Allowed</string>
     <string name="settings_app_version">App version</string>

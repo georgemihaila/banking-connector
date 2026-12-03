@@ -163,6 +163,12 @@ interface RuleDao {
 
     @Query("DELETE FROM parse_rule WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("UPDATE parse_rule SET enabled = :enabled WHERE id IN (:ids)")
+    suspend fun setEnabledIn(ids: List<Long>, enabled: Boolean)
+
+    @Query("DELETE FROM parse_rule WHERE id IN (:ids)")
+    suspend fun deleteIn(ids: List<Long>)
 }
 
 @Dao

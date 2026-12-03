@@ -91,6 +91,14 @@ class FakeRuleDao : RuleDao {
     override suspend fun delete(id: Long) {
         rules.remove(id)
     }
+
+    override suspend fun setEnabledIn(ids: List<Long>, enabled: Boolean) {
+        ids.forEach { id -> rules[id]?.let { rules[id] = it.copy(enabled = enabled) } }
+    }
+
+    override suspend fun deleteIn(ids: List<Long>) {
+        ids.forEach { rules.remove(it) }
+    }
 }
 
 class FakeOutboxDao : OutboxDao {
