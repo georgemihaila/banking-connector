@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.unit.dp
+import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.pipeline.RulePreview
 import kotlinx.coroutines.launch
 
@@ -52,6 +53,8 @@ fun AddRuleDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<RulePreview?>(null) }
     var showCategoryPicker by remember { mutableStateOf(false) }
+    var transferAccountId by remember { mutableStateOf<String?>(null) }
+    val destinationOptions: List<Pair<String?, String>> = accounts.map { it.id to it.name }
 
     val appLabel = enabledApps.firstOrNull { it.packageName == packageName }?.label.orEmpty()
     val appOptions: List<Pair<String?, String>> = enabledApps.map { it.packageName to it.label }
@@ -108,6 +111,11 @@ fun AddRuleDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                             accountOptions.firstOrNull { it.first == accountId }?.second.orEmpty(),
                             accountOptions,
                         ) { accountId = it }
+                        PickerField(
+                            "Destination account (only for transfers)",
+                            destinationOptions.firstOrNull { it.first == transferAccountId }?.second.orEmpty(),
+                            destinationOptions,
+                        ) { transferAccountId = it }
                         OutlinedTextField(
                             value = instructions,
                             onValueChange = { instructions = it },
@@ -148,6 +156,7 @@ fun AddRuleDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                         scope.launch {
                             preview = vm.suggestRule(
                                 packageName, appLabel, title, example, categoryId, accountId, instructions,
+                                transferAccountId,
                             )
                             busy = false
                         }
@@ -155,7 +164,7 @@ fun AddRuleDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                 ) { Text(if (busy) "Asking Claude…" else "Ask Claude") }
             } else {
                 Button(
-                    enabled = p.matchesExample,
+                    enabled = p.matchesExample && (p.type != TxType.TRANSFER || p.transferAccountId != null),
                     onClick = {
                         scope.launch {
                             vm.saveRule(p)

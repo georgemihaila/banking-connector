@@ -45,6 +45,7 @@ fun EditRuleDialog(vm: AppViewModel, rule: ParseRule, appLabel: String, onDismis
     var type by remember { mutableStateOf(rule.type) }
     var categoryId by remember { mutableStateOf(rule.categoryId) }
     var accountId by remember { mutableStateOf(rule.accountId) }
+    var transferAccountId by remember { mutableStateOf(rule.transferAccountId) }
     var trusted by remember { mutableStateOf(rule.trusted) }
     var sample by remember { mutableStateOf("") }
     var showCategoryPicker by remember { mutableStateOf(false) }
@@ -52,7 +53,9 @@ fun EditRuleDialog(vm: AppViewModel, rule: ParseRule, appLabel: String, onDismis
     val patternValid = RuleEngine.isValid(pattern)
     val needsAmount = type != TxType.IGNORE
     val hasAmountGroup = pattern.contains("(?<amount>")
-    val canSave = pattern.isNotBlank() && patternValid && (!needsAmount || hasAmountGroup)
+    val canSave = pattern.isNotBlank() && patternValid && (!needsAmount || hasAmountGroup) &&
+        (type != TxType.TRANSFER || transferAccountId != null)
+    val destinationOptions: List<Pair<String?, String>> = accounts.map { it.id to it.name }
 
     val sampleMessage: Pair<String, Boolean>? = when {
         sample.isBlank() -> null
@@ -131,6 +134,14 @@ fun EditRuleDialog(vm: AppViewModel, rule: ParseRule, appLabel: String, onDismis
                     accountOptions,
                 ) { accountId = it }
 
+                if (type == TxType.TRANSFER) {
+                    PickerField(
+                        "Destination account (required for transfers)",
+                        destinationOptions.firstOrNull { it.first == transferAccountId }?.second.orEmpty(),
+                        destinationOptions,
+                    ) { transferAccountId = it }
+                }
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(checked = trusted, onCheckedChange = { trusted = it })
                     Spacer(Modifier.width(8.dp))
@@ -160,6 +171,7 @@ fun EditRuleDialog(vm: AppViewModel, rule: ParseRule, appLabel: String, onDismis
                             categoryId = categoryId,
                             accountId = accountId,
                             trusted = trusted,
+                            transferAccountId = transferAccountId,
                         )
                     )
                     onDismiss()

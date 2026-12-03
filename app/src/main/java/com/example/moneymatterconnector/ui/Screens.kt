@@ -188,6 +188,12 @@ private fun TransactionCard(tx: TransactionRecord, actions: @Composable () -> Un
                 style = MaterialTheme.typography.titleLarge,
             )
             Text(tx.merchant ?: "Unknown merchant", style = MaterialTheme.typography.bodyMedium)
+            if (tx.pairId != null) {
+                Text(
+                    if (tx.type == TxType.INCOME) "Transfer in (linked)" else "Transfer out (linked)",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
             Text(
                 listOfNotNull(
                     DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(tx.occurredAt)),

@@ -14,7 +14,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
-enum class TxType { EXPENSE, INCOME, IGNORE }
+/** TRANSFER rules create two linked transactions: an expense from the source and an income into the destination. */
+enum class TxType { EXPENSE, INCOME, TRANSFER, IGNORE }
 enum class RuleSource { USER, AI }
 enum class TxState { PENDING_REVIEW, QUEUED, SENT, REJECTED }
 enum class NotifStatus { NEW, IGNORED, UNCLASSIFIED, DUPLICATE, TRANSACTION }
@@ -57,6 +58,8 @@ data class ParseRule(
     val createdAt: Long,
     /** Account override for this rule. Null uses the app's account, then the default account. */
     val accountId: String? = null,
+    /** Destination account for TRANSFER rules. */
+    val transferAccountId: String? = null,
 )
 
 @Entity(tableName = "transaction_record", indices = [Index("occurredAt")])
@@ -75,6 +78,8 @@ data class TransactionRecord(
     val state: TxState,
     val createdAt: Long,
     val sentAt: Long? = null,
+    /** For the two legs of a transfer: the id of the other leg. */
+    val pairId: Long? = null,
 )
 
 /** Send queue. A row exists while a transaction is waiting to be sent to MoneyMatter. */
@@ -172,6 +177,9 @@ interface TransactionDao {
 
     @Query("UPDATE transaction_record SET merchant = :merchant WHERE id = :id")
     suspend fun setMerchant(id: Long, merchant: String)
+
+    @Query("UPDATE transaction_record SET pairId = :pairId WHERE id = :id")
+    suspend fun setPair(id: Long, pairId: Long?)
 }
 
 @Dao
@@ -203,7 +211,7 @@ interface OutboxDao {
         TransactionRecord::class,
         OutboxItem::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -218,5 +226,13 @@ abstract class AppDatabase : RoomDatabase() {
 val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE parse_rule ADD COLUMN accountId TEXT")
+    }
+}
+
+/** Adds transfer destination on rules and the link between the two legs of a transfer. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE parse_rule ADD COLUMN transferAccountId TEXT")
+        db.execSQL("ALTER TABLE transaction_record ADD COLUMN pairId INTEGER")
     }
 }

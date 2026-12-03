@@ -17,6 +17,8 @@ data class RulePreview(
     val summary: String,
     val matchesExample: Boolean,
     val error: String? = null,
+    /** Destination account for TRANSFER rules. */
+    val transferAccountId: String? = null,
 )
 
 /**
@@ -33,6 +35,7 @@ class RuleDrafter(private val c: AppContainer) {
         categoryId: String?,
         accountId: String?,
         instructions: String,
+        transferAccountId: String?,
     ): RulePreview {
         fun failed(message: String) =
             RulePreview(packageName, null, TxType.IGNORE, categoryId, accountId, "", false, message)
@@ -50,6 +53,7 @@ class RuleDrafter(private val c: AppContainer) {
         val type = when {
             !result.isTransaction -> TxType.IGNORE
             result.type?.uppercase() == "INCOME" -> TxType.INCOME
+            result.type?.uppercase() == "TRANSFER" -> TxType.TRANSFER
             else -> TxType.EXPENSE
         }
         val pattern = result.regex
@@ -75,6 +79,7 @@ class RuleDrafter(private val c: AppContainer) {
             type = type,
             categoryId = chosenCategory,
             accountId = accountId,
+            transferAccountId = transferAccountId,
             summary = summary,
             matchesExample = matches,
             error = if (matches) null
@@ -86,6 +91,7 @@ class RuleDrafter(private val c: AppContainer) {
     suspend fun save(p: RulePreview): Long {
         val pattern = requireNotNull(p.pattern) { "There is no regex to save" }
         require(p.matchesExample) { "The rule does not match its example" }
+        require(p.type != TxType.TRANSFER || p.transferAccountId != null) { "A transfer needs a destination account" }
         return c.db.rules().insert(
             ParseRule(
                 packageName = p.packageName,
@@ -95,6 +101,7 @@ class RuleDrafter(private val c: AppContainer) {
                 source = RuleSource.AI,
                 trusted = true,
                 accountId = p.accountId,
+                transferAccountId = p.transferAccountId,
                 createdAt = System.currentTimeMillis(),
             )
         )

@@ -51,17 +51,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     /** Approving a transaction sends it and marks its rule as trusted, so similar ones send without review. */
+    /** Approving a transfer leg approves its other leg too. Only items still waiting for review are sent. */
     fun approve(tx: TransactionRecord) = viewModelScope.launch {
         tx.ruleId?.let { db.rules().trust(it) }
-        db.transactions().setState(tx.id, TxState.QUEUED, null)
-        db.outbox().upsert(OutboxItem(transactionId = tx.id))
+        for (leg in legsOf(tx)) {
+            if (leg.state != TxState.PENDING_REVIEW) continue
+            db.transactions().setState(leg.id, TxState.QUEUED, null)
+            db.outbox().upsert(OutboxItem(transactionId = leg.id))
+        }
         SendWork.enqueue(getApplication())
     }
 
     fun reject(tx: TransactionRecord) = viewModelScope.launch {
-        db.transactions().setState(tx.id, TxState.REJECTED, null)
-        db.outbox().delete(tx.id)
+        for (leg in legsOf(tx)) {
+            if (leg.state != TxState.PENDING_REVIEW) continue
+            db.transactions().setState(leg.id, TxState.REJECTED, null)
+            db.outbox().delete(leg.id)
+        }
     }
+
+    private suspend fun legsOf(tx: TransactionRecord): List<TransactionRecord> =
+        listOfNotNull(tx, tx.pairId?.let { db.transactions().get(it) })
 
     fun retryQueue() = viewModelScope.launch {
         db.outbox().makeAllDue()
@@ -94,7 +104,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         categoryId: String?,
         accountId: String?,
         instructions: String,
-    ): RulePreview = drafter.suggest(packageName, appLabel, title, example, categoryId, accountId, instructions)
+        transferAccountId: String?,
+    ): RulePreview = drafter.suggest(
+        packageName, appLabel, title, example, categoryId, accountId, instructions, transferAccountId,
+    )
 
     /** Saves a rule you reviewed. Nothing is processed and no transaction is created. */
     suspend fun saveRule(preview: RulePreview): Long = drafter.save(preview)

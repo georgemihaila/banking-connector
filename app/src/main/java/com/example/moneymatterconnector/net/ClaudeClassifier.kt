@@ -103,7 +103,7 @@ class ClaudeClassifier(
         private val SYSTEM_PROMPT = """
             You read one phone notification from a bank, payment or wallet app and decide whether it records money
             spent (EXPENSE) or money received (INCOME). Reply with JSON only, no prose, with these keys:
-            isTransaction (boolean), type ("EXPENSE", "INCOME" or null), amount (decimal string with a dot, e.g. "44.00"),
+            isTransaction (boolean), type ("EXPENSE", "INCOME", "TRANSFER" or null), amount (decimal string with a dot, e.g. "44.00"),
             currency (ISO 4217 code), merchant (string or null), cardLast4 (4 digits or null),
             categoryId (one id from the list given by the user, or null), reason (short),
             regex (a Java regex that matches notifications of this same kind; use named groups: amount is required,
@@ -111,6 +111,7 @@ class ClaudeClassifier(
             do not hard-code this notification's amount or merchant).
             If the notification is not a money movement (one-time codes, login alerts, promotions, etc.), set
             isTransaction to false and still give a regex that matches this kind of notification.
+            Use TRANSFER only for money moved between the user's own accounts (for example to savings or to another bank).
         """.trimIndent()
     }
 }

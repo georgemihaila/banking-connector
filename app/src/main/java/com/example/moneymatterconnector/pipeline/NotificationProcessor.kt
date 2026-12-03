@@ -5,23 +5,24 @@ import com.example.moneymatterconnector.AppContainer
 import com.example.moneymatterconnector.data.CapturedNotification
 import com.example.moneymatterconnector.data.MonitoredApp
 import com.example.moneymatterconnector.data.NotifStatus
+import com.example.moneymatterconnector.data.OutboxItem
 import com.example.moneymatterconnector.data.ParseRule
 import com.example.moneymatterconnector.data.ReviewMode
 import com.example.moneymatterconnector.data.RuleSource
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxState
 import com.example.moneymatterconnector.data.TxType
-import com.example.moneymatterconnector.data.OutboxItem
 import com.example.moneymatterconnector.domain.Draft
 import com.example.moneymatterconnector.domain.RuleEngine
 import com.example.moneymatterconnector.work.SendWork
 
 /**
- * Turns one captured notification into a transaction:
+ * Turns one captured notification into transactions:
  *  1. known rule (regex) -> draft, or ignore
  *  2. otherwise Claude classifies it, proposes a regex, and the regex is checked locally
- *  3. duplicates (same amount, currency, card within the window) are merged
- *  4. the transaction waits for review or goes to the send queue, depending on settings and rule trust
+ *  3. duplicates (same type, amount, currency, card and account within the window) are merged
+ *  4. transfers become two linked transactions: an expense from the source and an income into the destination
+ *  5. transactions wait for review or go to the send queue, depending on settings and rule trust
  */
 class NotificationProcessor(private val c: AppContainer, private val context: Context) {
 
@@ -90,8 +91,9 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
         val type = when (result.type?.uppercase()) {
             "INCOME" -> TxType.INCOME
             "EXPENSE" -> TxType.EXPENSE
+            "TRANSFER" -> TxType.TRANSFER
             else -> {
-                setResult(n, NotifStatus.UNCLASSIFIED, "Claude did not say expense or income", null, null)
+                setResult(n, NotifStatus.UNCLASSIFIED, "Claude did not say expense, income or transfer", null, null)
                 return
             }
         }
@@ -135,8 +137,16 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
     }
 
     private suspend fun record(n: CapturedNotification, app: MonitoredApp, rule: ParseRule, draft: Draft) {
-        val categoryId = rule.categoryId
-        recordInternal(n, app, rule.id, categoryId, rule.trusted, draft, rule.accountId)
+        recordInternal(
+            n = n,
+            app = app,
+            ruleId = rule.id,
+            categoryId = rule.categoryId,
+            trusted = rule.trusted,
+            draft = draft,
+            accountId = rule.accountId,
+            transferAccountId = rule.transferAccountId,
+        )
     }
 
     private suspend fun recordWithoutRule(n: CapturedNotification, app: MonitoredApp, categoryId: String?, draft: Draft) {
@@ -151,39 +161,108 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
         trusted: Boolean,
         draft: Draft,
         accountId: String? = null,
+        transferAccountId: String? = null,
     ) {
-        val db = c.db
+        val source = accountId ?: app.accountId ?: c.settings.defaultAccountId
         val windowMs = c.settings.dedupMinutes * 60_000L
-        val duplicate = db.transactions()
-            .similar(draft.amountMinor, draft.currency, n.postedAt - windowMs, n.postedAt + windowMs)
-            .firstOrNull { other ->
-                other.cardLast4 == null || draft.cardLast4 == null || other.cardLast4 == draft.cardLast4
+        val state = stateFor(trusted)
+
+        if (draft.type == TxType.TRANSFER) {
+            val destination = transferAccountId
+            if (destination == null) {
+                setResult(n, NotifStatus.UNCLASSIFIED, "This is a transfer. Set its destination account in Rules.", ruleId, null)
+                return
             }
+            recordTransfer(n, ruleId, categoryId, state, draft, source, destination, windowMs)
+            return
+        }
+
+        val duplicate = findDuplicate(n, draft.type, draft, source, windowMs)
         if (duplicate != null) {
             if (duplicate.merchant == null && draft.merchant != null) {
-                db.transactions().setMerchant(duplicate.id, draft.merchant)
+                c.db.transactions().setMerchant(duplicate.id, draft.merchant)
             }
             setResult(n, NotifStatus.DUPLICATE, "Same payment as transaction #${duplicate.id}", ruleId, duplicate.id)
             return
         }
 
-        val state = when (c.settings.reviewMode) {
-            ReviewMode.ALWAYS_REVIEW -> TxState.PENDING_REVIEW
-            ReviewMode.ALWAYS_AUTO -> TxState.QUEUED
-            ReviewMode.AUTO_TRUSTED -> if (trusted) TxState.QUEUED else TxState.PENDING_REVIEW
+        val txId = insertTx(n, draft.type, source, draft, categoryId, ruleId, state)
+        setResult(n, NotifStatus.TRANSACTION, noteFor(state), ruleId, txId)
+    }
+
+    /**
+     * A transfer becomes an expense from the source account and an income into the destination account.
+     * If the other side was already recorded (an income in the destination account), only the expense is
+     * added and the two are linked. If this side was already recorded, nothing new is created.
+     */
+    private suspend fun recordTransfer(
+        n: CapturedNotification,
+        ruleId: Long?,
+        categoryId: String?,
+        state: TxState,
+        draft: Draft,
+        source: String?,
+        destination: String,
+        windowMs: Long,
+    ) {
+        val db = c.db
+        val alreadyOut = findDuplicate(n, TxType.EXPENSE, draft, source, windowMs)
+        if (alreadyOut != null) {
+            setResult(n, NotifStatus.DUPLICATE, "Same transfer as transaction #${alreadyOut.id}", ruleId, alreadyOut.id)
+            return
         }
+
+        val incoming = db.transactions()
+            .similar(draft.amountMinor, draft.currency, n.postedAt - windowMs, n.postedAt + windowMs)
+            .firstOrNull { it.type == TxType.INCOME && it.accountId == destination && it.pairId == null }
+
+        val outId = insertTx(n, TxType.EXPENSE, source, draft, categoryId, ruleId, state)
+        if (incoming != null) {
+            link(outId, incoming.id)
+            setResult(n, NotifStatus.TRANSACTION, "Transfer paired with income #${incoming.id}", ruleId, outId)
+            return
+        }
+        val inId = insertTx(n, TxType.INCOME, destination, draft, null, ruleId, state)
+        link(outId, inId)
+        setResult(n, NotifStatus.TRANSACTION, "Transfer: two linked transactions", ruleId, outId)
+    }
+
+    private suspend fun findDuplicate(
+        n: CapturedNotification,
+        type: TxType,
+        draft: Draft,
+        account: String?,
+        windowMs: Long,
+    ): TransactionRecord? = c.db.transactions()
+        .similar(draft.amountMinor, draft.currency, n.postedAt - windowMs, n.postedAt + windowMs)
+        .firstOrNull { other ->
+            other.type == type &&
+                (other.accountId == null || account == null || other.accountId == account) &&
+                (other.cardLast4 == null || draft.cardLast4 == null || other.cardLast4 == draft.cardLast4)
+        }
+
+    private suspend fun insertTx(
+        n: CapturedNotification,
+        type: TxType,
+        accountId: String?,
+        draft: Draft,
+        categoryId: String?,
+        ruleId: Long?,
+        state: TxState,
+    ): Long {
+        val db = c.db
         val txId = db.transactions().insert(
             TransactionRecord(
                 notificationId = n.id,
                 ruleId = ruleId,
-                type = draft.type,
+                type = type,
                 amountMinor = draft.amountMinor,
                 currency = draft.currency,
                 merchant = draft.merchant,
                 cardLast4 = draft.cardLast4,
                 occurredAt = n.postedAt,
                 categoryId = categoryId,
-                accountId = accountId ?: app.accountId ?: c.settings.defaultAccountId,
+                accountId = accountId,
                 state = state,
                 createdAt = System.currentTimeMillis(),
             )
@@ -192,9 +271,22 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
             db.outbox().upsert(OutboxItem(transactionId = txId))
             SendWork.enqueue(context)
         }
-        val note = if (state == TxState.QUEUED) "Queued for MoneyMatter" else "Waiting for your review"
-        setResult(n, NotifStatus.TRANSACTION, note, ruleId, txId)
+        return txId
     }
+
+    private suspend fun link(a: Long, b: Long) {
+        c.db.transactions().setPair(a, b)
+        c.db.transactions().setPair(b, a)
+    }
+
+    private fun stateFor(trusted: Boolean): TxState = when (c.settings.reviewMode) {
+        ReviewMode.ALWAYS_REVIEW -> TxState.PENDING_REVIEW
+        ReviewMode.ALWAYS_AUTO -> TxState.QUEUED
+        ReviewMode.AUTO_TRUSTED -> if (trusted) TxState.QUEUED else TxState.PENDING_REVIEW
+    }
+
+    private fun noteFor(state: TxState): String =
+        if (state == TxState.QUEUED) "Queued for MoneyMatter" else "Waiting for your review"
 
     private suspend fun setResult(
         n: CapturedNotification,
