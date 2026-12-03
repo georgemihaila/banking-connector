@@ -5,6 +5,7 @@ import com.example.moneymatterconnector.ui.components.merchantLabel
 import com.example.moneymatterconnector.ui.components.categoryLabel
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -38,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,10 +79,11 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun InboxScreen(vm: InboxViewModel = hiltViewModel()) {
+fun InboxScreen(vm: InboxViewModel = hiltViewModel(), focusTransactionId: Long? = null) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     InboxContent(
         state = state,
+        focusTransactionId = focusTransactionId,
         onApprove = vm::onApprove,
         onReject = vm::onReject,
         onRetryQueue = vm::onRetryQueue,
@@ -100,6 +104,8 @@ fun InboxContent(
     onSwipe: (TransactionRecord, Boolean) -> Unit,
     onUndo: (Long) -> Unit,
     onSetCategory: (TransactionRecord, String?) -> Unit,
+    /** A transaction opened from a system message: its tab is selected, it is scrolled to and highlighted. */
+    focusTransactionId: Long? = null,
 ) {
     val queue = state.queuedCount
     val outbox = state.outbox
@@ -114,6 +120,42 @@ fun InboxContent(
 
     // Swiped-away items are hidden by the ViewModel until their undo window ends.
     val visiblePending = state.pending
+
+    val reviewList = rememberLazyListState()
+    val queueList = rememberLazyListState()
+    val sentList = rememberLazyListState()
+    // Focus is applied once, when the transaction is first found in one of the lists.
+    var focusHandled by remember(focusTransactionId) { mutableStateOf(false) }
+    LaunchedEffect(focusTransactionId, state) {
+        val id = focusTransactionId ?: return@LaunchedEffect
+        if (focusHandled) return@LaunchedEffect
+        val reviewIndex = visiblePending.indexOfFirst { it.id == id }
+        if (reviewIndex >= 0) {
+            tab = 0
+            reviewList.scrollToItem(REVIEW_FIRST_ROW + reviewIndex)
+            focusHandled = true
+            return@LaunchedEffect
+        }
+        val queueIndex = outbox.indexOfFirst { it.transactionId == id }
+        if (queueIndex >= 0) {
+            tab = 1
+            queueList.scrollToItem(QUEUE_FIRST_ROW + queueIndex)
+            focusHandled = true
+            return@LaunchedEffect
+        }
+        // Sent items are grouped by day, and each day header takes a row too.
+        var row = 0
+        for ((_, group) in groupByDay(sent) { it.sentAt ?: it.occurredAt }) {
+            val position = group.indexOfFirst { it.id == id }
+            if (position >= 0) {
+                tab = 2
+                sentList.scrollToItem(row + 1 + position)
+                focusHandled = true
+                return@LaunchedEffect
+            }
+            row += 1 + group.size
+        }
+    }
 
     val approvedMessage = stringResource(R.string.inbox_approved)
     val rejectedMessage = stringResource(R.string.inbox_rejected)
@@ -160,6 +202,7 @@ fun InboxContent(
             val listPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp)
             when (tab) {
                 0 -> LazyColumn(
+                    state = reviewList,
                     contentPadding = listPadding,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -180,12 +223,14 @@ fun InboxContent(
                             onReject = { onReject(tx) },
                             onSwipe = { approve -> decideBySwipe(tx, approve) },
                             onOpen = { changing = tx },
+                            highlighted = tx.id == focusTransactionId,
                             modifier = Modifier.animateItem(),
                         )
                     }
                 }
 
                 1 -> LazyColumn(
+                    state = queueList,
                     contentPadding = listPadding,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -206,7 +251,7 @@ fun InboxContent(
                     items(outbox, key = { it.transactionId }) { queued ->
                         val tx = txById[queued.transactionId]
                         CardListItem(
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem().focusHighlight(queued.transactionId == focusTransactionId),
                             leading = {
                                 Icon(
                                     imageVector = if (queued.lastError != null) Icons.Filled.ErrorOutline else Icons.Filled.Schedule,
@@ -240,6 +285,7 @@ fun InboxContent(
                 }
 
                 else -> LazyColumn(
+                    state = sentList,
                     contentPadding = listPadding,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -248,7 +294,7 @@ fun InboxContent(
                         stickyHeader(key = "sent-$day") { DayHeader(day) }
                         items(group, key = { it.id }) { tx ->
                             CardListItem(
-                                modifier = Modifier.animateItem(),
+                                modifier = Modifier.animateItem().focusHighlight(tx.id == focusTransactionId),
                                 headline = { Text(merchantLabel(tx)) },
                                 supporting = {
                                     Text(
@@ -275,6 +321,15 @@ fun InboxContent(
     }
 }
 
+/** An outline around the row or card that a notification opened. Nothing when [on] is false. */
+@Composable
+private fun Modifier.focusHighlight(on: Boolean): Modifier =
+    if (on) border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.large) else this
+
+/** Rows before the first transaction in each list: the explanation at the top of Review, and the hint above Queue. */
+private const val REVIEW_FIRST_ROW = 1
+private const val QUEUE_FIRST_ROW = 1
+
 /**
  * A card for one transaction awaiting review. Swipe right to approve, left to reject; the buttons do the same
  * at once. Swipes go through [onSwipe], which offers Undo.
@@ -292,6 +347,7 @@ private fun SwipeableTransactionCard(
     onReject: () -> Unit,
     onSwipe: (approve: Boolean) -> Unit,
     onOpen: () -> Unit,
+    highlighted: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val state = rememberSwipeToDismissBoxState(
@@ -338,7 +394,7 @@ private fun SwipeableTransactionCard(
         // Tapping the card opens the category picker; the buttons and swipes still approve or reject.
         Card(
             onClick = onOpen,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().focusHighlight(highlighted),
             shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
         ) {

@@ -5,8 +5,12 @@ import kotlinx.serialization.Serializable
 // Type-safe routes for Navigation Compose. The five tab routes sit in the bottom bar (or rail);
 // the rest are full pages opened from a tab.
 
-@Serializable data object HomeRoute
-@Serializable data object InboxRoute
+/** Home, optionally with the notification [notificationId] opened in its detail sheet. */
+@Serializable data class HomeRoute(val notificationId: Long? = null)
+
+/** Inbox, optionally focused on one transaction: its tab is selected and its row is highlighted. */
+@Serializable data class InboxRoute(val transactionId: Long? = null)
+
 @Serializable data object AppsRoute
 @Serializable data object RulesRoute
 @Serializable data object SettingsRoute
@@ -17,3 +21,12 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsServerRoute
 @Serializable data object SettingsClaudeRoute
 @Serializable data object SimulateRoute
+
+/** Where a tap on a notification takes the user. */
+sealed interface OpenTarget {
+    /** The transaction, on the Inbox tab that holds it. */
+    data class Inbox(val transactionId: Long) : OpenTarget
+
+    /** The captured notification, on Home. Used when its transaction is gone or was rejected. */
+    data class Home(val notificationId: Long) : OpenTarget
+}

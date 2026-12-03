@@ -24,6 +24,7 @@ An Android app that turns your bank and payment-app notifications into transacti
 - Per-app rules with a simulator to test them against sample notification text
 - Claude-assisted classification and rule drafting, with editable prompts and a model picker (bring your own API key)
 - Optional location tagging for transactions
+- A notification for each processed notification: recorded, waiting for approval, skipped, or failed (including sends to MoneyMatter that fail)
 - Foreground keep-alive service so capture survives battery optimisation
 - Local storage with Room; Jetpack Compose UI
 

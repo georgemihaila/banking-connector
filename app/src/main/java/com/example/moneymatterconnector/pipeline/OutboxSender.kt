@@ -16,6 +16,7 @@ class OutboxSender @Inject constructor(
     private val db: AppDatabase,
     private val settings: Settings,
     private val moneyMatterFactory: MoneyMatterClientFactory,
+    private val notifier: OutcomeNotifier,
 ) {
     private companion object {
         /** MoneyMatter refuses longer notes. */
@@ -50,10 +51,13 @@ class OutboxSender @Inject constructor(
                 client.createTransaction(tx, accountId, tx.categoryId, tagId, note, location)
                 db.transactions().setState(tx.id, TxState.SENT, System.currentTimeMillis())
                 db.outbox().delete(item.transactionId)
+                // Clears the "not sent, will retry" message from an earlier failed attempt.
+                if (item.attempts > 0) notifier.cancel(OutcomeNotifier.TAG_SEND, tx.id)
                 sent++
             } catch (e: Exception) {
                 val attempts = item.attempts + 1
                 val delayMs = min(30_000L shl min(attempts, 7), 3_600_000L)
+                val reason = e.message?.take(160) ?: e.javaClass.simpleName
                 db.outbox().upsert(
                     item.copy(
                         attempts = attempts,
@@ -61,6 +65,15 @@ class OutboxSender @Inject constructor(
                         nextAttemptAt = System.currentTimeMillis() + delayMs,
                     )
                 )
+                // Only the first failure is announced; later retries would just repeat it.
+                if (item.attempts == 0) {
+                    notifier.show(
+                        OutcomeNotifier.TAG_SEND,
+                        tx.id,
+                        Outcomes.sendFailed(tx, reason),
+                        openNotificationId = tx.notificationId,
+                    )
+                }
             }
         }
         return sent

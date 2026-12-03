@@ -29,6 +29,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:label="@string/app_name"
             android:theme="@style/Theme.MoneymatterConnector"
             android:windowSoftInputMode="adjustResize">
@@ -59,6 +60,10 @@
                 android:name="androidx.work.WorkManagerInitializer"
                 tools:node="remove" />
         </provider>
+        <!-- Approve and Reject buttons on a "Pending approval" message. Internal only. -->
+        <receiver
+            android:name=".pipeline.OutcomeActionReceiver"
+            android:exported="false" />
         <!-- Keeps the app process alive while the listener runs. Shows a persistent notification. -->
         <service
             android:name=".capture.KeepAliveService"

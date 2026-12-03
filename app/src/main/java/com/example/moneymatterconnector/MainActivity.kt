@@ -1,6 +1,7 @@
 package com.example.moneymatterconnector
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -24,7 +25,9 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -40,8 +43,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.toRoute
 import com.example.moneymatterconnector.capture.KeepAliveService
+import com.example.moneymatterconnector.pipeline.OutcomeNotifier
 import com.example.moneymatterconnector.ui.MainViewModel
+import com.example.moneymatterconnector.ui.navigation.OpenTarget
 import com.example.moneymatterconnector.ui.apps.AppsScreen
 import com.example.moneymatterconnector.ui.components.LocalSnackbarHostState
 import com.example.moneymatterconnector.ui.home.HomeScreen
@@ -66,14 +72,22 @@ import com.example.moneymatterconnector.work.SendWork
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.reflect.KClass
 
+/** A tap on a notification's message, waiting to be opened. A new object for each tap, so repeats are handled. */
+class OpenRequest(val notificationId: Long)
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    /** Set by a tap on a notification message; the app navigates to it and clears it. */
+    private val openRequest = mutableStateOf<OpenRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // After a restore the earlier tap was already handled, so it is not taken again.
+        if (savedInstanceState == null) openRequest.value = openRequestFrom(intent)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -82,9 +96,23 @@ class MainActivity : ComponentActivity() {
         SendWork.schedulePeriodic(this)
         setContent {
             MoneymatterConnectorTheme {
-                MoneymatterConnectorApp()
+                MoneymatterConnectorApp(
+                    openRequest = openRequest.value,
+                    onOpenHandled = { openRequest.value = null },
+                )
             }
         }
+    }
+
+    /** The activity is already running (singleTop) and a notification was tapped. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openRequest.value = openRequestFrom(intent)
+    }
+
+    private fun openRequestFrom(intent: Intent?): OpenRequest? {
+        if (intent == null || !intent.hasExtra(OutcomeNotifier.EXTRA_NOTIFICATION_ID)) return null
+        return OpenRequest(intent.getLongExtra(OutcomeNotifier.EXTRA_NOTIFICATION_ID, -1L))
     }
 }
 
@@ -93,7 +121,11 @@ class MainActivity : ComponentActivity() {
  * Pages opened from a tab are full screen, so the bar is hidden there.
  */
 @Composable
-fun MoneymatterConnectorApp(vm: MainViewModel = hiltViewModel()) {
+fun MoneymatterConnectorApp(
+    vm: MainViewModel = hiltViewModel(),
+    openRequest: OpenRequest? = null,
+    onOpenHandled: () -> Unit = {},
+) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val destination = entry?.destination
@@ -103,6 +135,12 @@ fun MoneymatterConnectorApp(vm: MainViewModel = hiltViewModel()) {
     val pendingCount by vm.pendingCount.collectAsStateWithLifecycle()
     // One host for the whole app, so a swipe's Undo snackbar survives moving between tabs.
     val snackbarHost = remember { SnackbarHostState() }
+
+    LaunchedEffect(openRequest) {
+        val request = openRequest ?: return@LaunchedEffect
+        nav.openTarget(vm.targetFor(request.notificationId))
+        onOpenHandled()
+    }
 
     CompositionLocalProvider(LocalSnackbarHostState provides snackbarHost) {
         NavigationSuiteScaffold(
@@ -130,11 +168,16 @@ fun MoneymatterConnectorApp(vm: MainViewModel = hiltViewModel()) {
                 NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
             },
         ) {
-            NavHost(navController = nav, startDestination = HomeRoute) {
-                composable<HomeRoute> {
-                    HomeScreen(onOpenInbox = { nav.openTopLevel(TopLevelDestination.INBOX) })
+            NavHost(navController = nav, startDestination = HomeRoute()) {
+                composable<HomeRoute> { entry ->
+                    HomeScreen(
+                        onOpenInbox = { nav.openTopLevel(TopLevelDestination.INBOX) },
+                        focusNotificationId = entry.toRoute<HomeRoute>().notificationId,
+                    )
                 }
-                composable<InboxRoute> { InboxScreen() }
+                composable<InboxRoute> { entry ->
+                    InboxScreen(focusTransactionId = entry.toRoute<InboxRoute>().transactionId)
+                }
                 composable<AppsRoute> { AppsScreen() }
                 composable<RulesRoute> {
                     RulesScreen(
@@ -181,10 +224,25 @@ private fun NavHostController.openTopLevel(tab: TopLevelDestination) {
         restoreState = true
     }
     when (tab) {
-        TopLevelDestination.HOME -> navigate(HomeRoute, options)
-        TopLevelDestination.INBOX -> navigate(InboxRoute, options)
+        TopLevelDestination.HOME -> navigate(HomeRoute(), options)
+        TopLevelDestination.INBOX -> navigate(InboxRoute(), options)
         TopLevelDestination.APPS -> navigate(AppsRoute, options)
         TopLevelDestination.RULES -> navigate(RulesRoute, options)
         TopLevelDestination.SETTINGS -> navigate(SettingsRoute, options)
+    }
+}
+
+/**
+ * Opens a notification's target. Goes to the tab with the transaction or notification and does not restore
+ * the tab's earlier state, since that state would show the old focus.
+ */
+private fun NavHostController.openTarget(target: OpenTarget) {
+    val options: NavOptionsBuilder.() -> Unit = {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+    }
+    when (target) {
+        is OpenTarget.Inbox -> navigate(InboxRoute(transactionId = target.transactionId), options)
+        is OpenTarget.Home -> navigate(HomeRoute(notificationId = target.notificationId), options)
     }
 }

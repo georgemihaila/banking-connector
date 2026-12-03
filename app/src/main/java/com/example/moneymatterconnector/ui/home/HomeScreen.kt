@@ -73,7 +73,7 @@ import com.example.moneymatterconnector.ui.components.txStateLabel
  * This is the stateful entry point; it reads the ViewModel and forwards the permission requests.
  */
 @Composable
-fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenInbox: () -> Unit) {
+fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenInbox: () -> Unit, focusNotificationId: Long? = null) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resume = rememberResumeKey()
@@ -86,6 +86,7 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenInbox: () -> Unit) {
 
     HomeContent(
         state = state,
+        focusNotificationId = focusNotificationId,
         onOpenInbox = onOpenInbox,
         onSetCategory = vm::onSetCategory,
         onOpenListenerSettings = { context.startActivity(vm.listenerSettingsIntent()) },
@@ -108,6 +109,8 @@ fun HomeContent(
     onOpenBatterySettings: () -> Unit,
     onRequestLocation: () -> Unit,
     onOpenAppSettings: () -> Unit,
+    /** A notification opened from a system message: its detail sheet opens once. */
+    focusNotificationId: Long? = null,
 ) {
     val categories = state.categories
     val txById = state.transactionsById
@@ -115,6 +118,16 @@ fun HomeContent(
     var changing by remember { mutableStateOf<TransactionRecord?>(null) }
     // Set after a category is picked for a rule-made transaction: asks whether the rule should change too.
     var chosen by remember { mutableStateOf<Pair<TransactionRecord, String?>?>(null) }
+    // The focused notification is opened once, so dismissing its sheet does not bring it back.
+    var focusHandled by remember(focusNotificationId) { mutableStateOf(false) }
+
+    LaunchedEffect(focusNotificationId, state.recent) {
+        val id = focusNotificationId ?: return@LaunchedEffect
+        // The list fills in after the first composition, so wait until it has rows.
+        if (focusHandled || state.recent.isEmpty()) return@LaunchedEffect
+        focusHandled = true
+        selected = state.recent.firstOrNull { it.id == id }
+    }
 
     changing?.let { tx ->
         CategoryPickerSheet(

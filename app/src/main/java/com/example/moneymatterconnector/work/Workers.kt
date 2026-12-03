@@ -15,28 +15,51 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.example.moneymatterconnector.pipeline.NotificationProcessor
 import com.example.moneymatterconnector.pipeline.OutboxSender
+import com.example.moneymatterconnector.pipeline.OutcomeNotifier
+import com.example.moneymatterconnector.pipeline.Outcomes
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
-/** Classifies one captured notification. Retries when the network is down (Claude call failed). */
+/**
+ * Classifies one captured notification and tells the user the outcome. Retries when the network is down
+ * (Claude call failed); the "will retry" message is replaced by the final outcome.
+ */
 @HiltWorker
 class ProcessNotificationWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
     private val processor: NotificationProcessor,
+    private val notifier: OutcomeNotifier,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): ListenableWorker.Result {
         val id = inputData.getLong(KEY_ID, -1L)
         if (id < 0) return ListenableWorker.Result.failure()
         return try {
             processor.process(id)
+            notifier.reportProcessed(id)
             ListenableWorker.Result.success()
         } catch (e: IOException) {
+            notifier.show(
+                OutcomeNotifier.TAG_PROCESSED,
+                id,
+                Outcomes.failed("Network problem, will retry."),
+            )
             ListenableWorker.Result.retry()
+        } catch (e: CancellationException) {
+            // WorkManager stopped the work. Not a failure to report.
+            throw e
+        } catch (e: Exception) {
+            notifier.show(
+                OutcomeNotifier.TAG_PROCESSED,
+                id,
+                Outcomes.failed("Unexpected error: ${e.message?.take(160) ?: e.javaClass.simpleName}"),
+            )
+            ListenableWorker.Result.failure()
         }
     }
 
