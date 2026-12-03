@@ -7,16 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,10 +24,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.ui.components.FormColumn
+import com.example.moneymatterconnector.ui.components.MutedText
 import com.example.moneymatterconnector.ui.components.PasswordField
+import com.example.moneymatterconnector.ui.components.ResultText
 import com.example.moneymatterconnector.ui.components.SaveAction
 import com.example.moneymatterconnector.ui.components.SubPageScaffold
-import com.example.moneymatterconnector.ui.theme.extendedColors
 
 /** MoneyMatter server address and login. Save keeps the values; Test connection saves them and signs in. */
 @Composable
@@ -70,11 +66,7 @@ private fun ServerSettingsContent(
         },
     ) { padding ->
         FormColumn(padding) {
-            Text(
-                stringResource(R.string.settings_server_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            MutedText(stringResource(R.string.settings_server_hint))
             OutlinedTextField(
                 value = state.serverUrl,
                 onValueChange = onServerUrlChange,
@@ -109,35 +101,11 @@ private fun ServerSettingsContent(
                     Text(stringResource(if (state.testing) R.string.settings_testing else R.string.settings_test_connection))
                 }
                 if (state.saved && !state.testing && state.result == null) {
-                    Text(
-                        stringResource(R.string.settings_saved),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    MutedText(stringResource(R.string.settings_saved))
                 }
             }
 
-            state.result?.let { message ->
-                val ok = message.startsWith("Connected")
-                Surface(
-                    color = if (ok) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            if (ok) Icons.Filled.CheckCircle else Icons.Filled.Error,
-                            contentDescription = null,
-                            tint = if (ok) extendedColors.success else MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(Modifier.size(12.dp))
-                        Text(
-                            message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (ok) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
-                }
-            }
+            state.result?.let { ResultText(it, ok = it.startsWith("Connected")) }
         }
     }
 }

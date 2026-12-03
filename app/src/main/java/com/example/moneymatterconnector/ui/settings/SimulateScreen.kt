@@ -73,7 +73,7 @@ private fun SimulateContent(
             } else {
                 PickerField(
                     label = stringResource(R.string.simulate_app),
-                    value = simApp?.label.orEmpty(),
+                    selectedId = simPackage,
                     options = enabledApps.map { it.packageName to it.label },
                     onSelect = { simPackage = it },
                 )
@@ -127,7 +127,7 @@ private fun SimulationCard(r: SimulationResult) {
             r.note?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             r.transaction?.let { tx ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AmountText(tx.amountMinor, tx.currency, tx.type, modifier = Modifier.weight(1f))
+                    AmountText(tx, modifier = Modifier.weight(1f))
                     Text(
                         "${txTypeLabel(tx.type)} · ${txStateLabel(tx.state)}",
                         style = MaterialTheme.typography.bodySmall,

@@ -1,5 +1,6 @@
 package com.example.moneymatterconnector.ui.apps
 
+import com.example.moneymatterconnector.ui.components.CardListItem
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +36,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,7 +50,6 @@ import com.example.moneymatterconnector.ui.components.SectionTitle
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
 import com.example.moneymatterconnector.ui.components.listContentPadding
 import com.example.moneymatterconnector.ui.components.nameOf
-import com.example.moneymatterconnector.ui.components.rowColors
 
 /**
  * Chooses which apps' notifications are read. Monitored apps are listed first; the rest of the installed apps
@@ -196,12 +195,11 @@ private fun MonitoredAppRow(
     onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ListItem(
-        modifier = modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium),
-        colors = rowColors(),
-        leadingContent = { AppIcon(app.packageName) },
-        headlineContent = { Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
+    CardListItem(
+        modifier = modifier,
+        leading = { AppIcon(app.packageName) },
+        headline = { Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supporting = {
             Column {
                 Text(
                     app.packageName,
@@ -233,18 +231,17 @@ private fun MonitoredAppRow(
                 }
             }
         },
-        trailingContent = { Switch(checked = true, onCheckedChange = { onToggle() }) },
+        trailing = { Switch(checked = true, onCheckedChange = { onToggle() }) },
     )
 }
 
 @Composable
 private fun AvailableAppRow(app: InstalledApp, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    ListItem(
-        modifier = modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium),
-        colors = rowColors(),
-        leadingContent = { AppIcon(app.packageName) },
-        headlineContent = { Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
+    CardListItem(
+        modifier = modifier,
+        leading = { AppIcon(app.packageName) },
+        headline = { Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supporting = {
             Text(
                 app.packageName,
                 style = MaterialTheme.typography.bodySmall,
@@ -253,7 +250,7 @@ private fun AvailableAppRow(app: InstalledApp, onToggle: () -> Unit, modifier: M
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
-        trailingContent = { Switch(checked = false, onCheckedChange = { onToggle() }) },
+        trailing = { Switch(checked = false, onCheckedChange = { onToggle() }) },
     )
 }
 

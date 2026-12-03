@@ -1,5 +1,8 @@
 package com.example.moneymatterconnector.ui.inbox
 
+import com.example.moneymatterconnector.ui.components.emptyStateItem
+import com.example.moneymatterconnector.ui.components.merchantLabel
+import com.example.moneymatterconnector.ui.components.categoryLabel
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +27,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SnackbarDuration
@@ -50,19 +52,18 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
+import com.example.moneymatterconnector.ui.components.CardListItem
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.ui.components.AmountText
 import com.example.moneymatterconnector.ui.components.AppIcon
 import com.example.moneymatterconnector.ui.components.DayHeader
-import com.example.moneymatterconnector.ui.components.EmptyState
 import com.example.moneymatterconnector.ui.components.LocalSnackbarHostState
 import com.example.moneymatterconnector.ui.components.StatusPill
 import com.example.moneymatterconnector.ui.components.Tone
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
 import com.example.moneymatterconnector.ui.components.categoryPath
 import com.example.moneymatterconnector.ui.components.groupByDay
-import com.example.moneymatterconnector.ui.components.rowColors
 import com.example.moneymatterconnector.ui.components.shortDateTime
 import kotlinx.coroutines.launch
 
@@ -150,15 +151,7 @@ fun InboxContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (visiblePending.isEmpty()) {
-                        item {
-                            EmptyState(
-                                icon = Icons.Filled.DoneAll,
-                                title = stringResource(R.string.inbox_empty_title),
-                                body = stringResource(R.string.inbox_empty_body),
-                            )
-                        }
-                    }
+                    emptyStateItem(show = visiblePending.isEmpty(), icon = Icons.Filled.DoneAll, title = R.string.inbox_empty_title, body = R.string.inbox_empty_body)
                     items(visiblePending, key = { it.id }) { tx ->
                         SwipeableTransactionCard(
                             tx = tx,
@@ -189,29 +182,20 @@ fun InboxContent(
                             }
                         }
                     }
-                    if (outbox.isEmpty()) {
-                        item {
-                            EmptyState(
-                                icon = Icons.Filled.Schedule,
-                                title = stringResource(R.string.inbox_queue_empty_title),
-                                body = stringResource(R.string.inbox_queue_empty_body),
-                            )
-                        }
-                    }
+                    emptyStateItem(show = outbox.isEmpty(), icon = Icons.Filled.Schedule, title = R.string.inbox_queue_empty_title, body = R.string.inbox_queue_empty_body)
                     items(outbox, key = { it.transactionId }) { queued ->
                         val tx = txById[queued.transactionId]
-                        ListItem(
-                            modifier = Modifier.animateItem().clip(MaterialTheme.shapes.medium),
-                            colors = rowColors(),
-                            leadingContent = {
+                        CardListItem(
+                            modifier = Modifier.animateItem(),
+                            leading = {
                                 Icon(
                                     imageVector = if (queued.lastError != null) Icons.Filled.ErrorOutline else Icons.Filled.Schedule,
                                     contentDescription = null,
                                     tint = if (queued.lastError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             },
-                            headlineContent = { Text(tx?.merchant ?: stringResource(R.string.unknown_merchant)) },
-                            supportingContent = {
+                            headline = { Text(merchantLabel(tx)) },
+                            supporting = {
                                 Column {
                                     Text(
                                         stringResource(R.string.inbox_attempts, queued.attempts),
@@ -228,8 +212,8 @@ fun InboxContent(
                                     }
                                 }
                             },
-                            trailingContent = {
-                                tx?.let { AmountText(it.amountMinor, it.currency, it.type, style = MaterialTheme.typography.bodyLarge) }
+                            trailing = {
+                                tx?.let { AmountText(it, style = MaterialTheme.typography.bodyLarge) }
                             },
                         )
                     }
@@ -239,31 +223,22 @@ fun InboxContent(
                     contentPadding = listPadding,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (sent.isEmpty()) {
-                        item {
-                            EmptyState(
-                                icon = Icons.Filled.History,
-                                title = stringResource(R.string.inbox_sent_empty_title),
-                                body = stringResource(R.string.inbox_sent_empty_body),
-                            )
-                        }
-                    }
+                    emptyStateItem(show = sent.isEmpty(), icon = Icons.Filled.History, title = R.string.inbox_sent_empty_title, body = R.string.inbox_sent_empty_body)
                     groupByDay(sent) { it.sentAt ?: it.occurredAt }.forEach { (day, group) ->
                         stickyHeader(key = "sent-$day") { DayHeader(day) }
                         items(group, key = { it.id }) { tx ->
-                            ListItem(
-                                modifier = Modifier.animateItem().clip(MaterialTheme.shapes.medium),
-                                colors = rowColors(),
-                                headlineContent = { Text(tx.merchant ?: stringResource(R.string.unknown_merchant)) },
-                                supportingContent = {
+                            CardListItem(
+                                modifier = Modifier.animateItem(),
+                                headline = { Text(merchantLabel(tx)) },
+                                supporting = {
                                     Text(
-                                        tx.categoryId?.let { categoryPath(categories, it) } ?: stringResource(R.string.no_category),
+                                        categoryLabel(categories, tx.categoryId, stringResource(R.string.no_category)),
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 },
-                                trailingContent = {
+                                trailing = {
                                     Column(horizontalAlignment = Alignment.End) {
-                                        AmountText(tx.amountMinor, tx.currency, tx.type, style = MaterialTheme.typography.bodyLarge)
+                                        AmountText(tx, style = MaterialTheme.typography.bodyLarge)
                                         Text(
                                             shortDateTime(tx.sentAt ?: tx.occurredAt),
                                             style = MaterialTheme.typography.labelSmall,
@@ -349,7 +324,7 @@ private fun SwipeableTransactionCard(
                     if (packageName != null) AppIcon(packageName, size = 36.dp)
                     Column(Modifier.weight(1f)) {
                         Text(
-                            tx.merchant ?: stringResource(R.string.unknown_merchant),
+                            merchantLabel(tx),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -360,7 +335,7 @@ private fun SwipeableTransactionCard(
                             color = scheme.onSurfaceVariant,
                         )
                     }
-                    AmountText(tx.amountMinor, tx.currency, tx.type, style = MaterialTheme.typography.titleMedium)
+                    AmountText(tx, style = MaterialTheme.typography.titleMedium)
                 }
                 Text(
                     listOfNotNull(

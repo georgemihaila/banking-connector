@@ -1,12 +1,12 @@
 package com.example.moneymatterconnector.ui.rules
 
+import com.example.moneymatterconnector.ui.components.CardListItem
+import com.example.moneymatterconnector.ui.components.emptyStateItem
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -21,7 +21,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -33,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,12 +43,10 @@ import com.example.moneymatterconnector.data.ParseRule
 import com.example.moneymatterconnector.data.RuleSource
 import com.example.moneymatterconnector.ui.components.AppIcon
 import com.example.moneymatterconnector.ui.components.ConfirmDialog
-import com.example.moneymatterconnector.ui.components.EmptyState
 import com.example.moneymatterconnector.ui.components.StatusPill
 import com.example.moneymatterconnector.ui.components.Tone
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
 import com.example.moneymatterconnector.ui.components.listContentPadding
-import com.example.moneymatterconnector.ui.components.rowColors
 import com.example.moneymatterconnector.ui.components.txTypeLabel
 
 /**
@@ -128,15 +124,7 @@ fun RulesContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (rules.isEmpty()) {
-                item {
-                    EmptyState(
-                        icon = Icons.AutoMirrored.Filled.Rule,
-                        title = stringResource(R.string.rules_empty_title),
-                        body = stringResource(R.string.rules_empty_body),
-                    )
-                }
-            }
+            emptyStateItem(show = rules.isEmpty(), icon = Icons.AutoMirrored.Filled.Rule, title = R.string.rules_empty_title, body = R.string.rules_empty_body)
             items(rules, key = { it.id }) { rule ->
                 RuleRow(
                     rule = rule,
@@ -161,14 +149,11 @@ private fun RuleRow(
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    ListItem(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onOpen),
-        colors = rowColors(),
-        leadingContent = { AppIcon(rule.packageName) },
-        headlineContent = {
+    CardListItem(
+        modifier = modifier,
+        onClick = onOpen,
+        leading = { AppIcon(rule.packageName) },
+        headline = {
             Text(
                 "$appLabel · ${txTypeLabel(rule.type)}",
                 maxLines = 1,
@@ -176,7 +161,7 @@ private fun RuleRow(
                 style = MaterialTheme.typography.titleSmall,
             )
         },
-        supportingContent = {
+        supporting = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     rule.pattern,
@@ -205,7 +190,7 @@ private fun RuleRow(
                 }
             }
         },
-        trailingContent = {
+        trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(checked = rule.enabled, onCheckedChange = onToggle)
                 Box {

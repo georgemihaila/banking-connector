@@ -1,5 +1,6 @@
 package com.example.moneymatterconnector.ui.components
 
+import com.example.moneymatterconnector.data.TransactionRecord
 import android.content.Context
 import android.content.pm.PackageManager
 import android.text.format.DateUtils
@@ -267,3 +268,19 @@ private const val DAY_MS = 86_400_000L
 /** Row colors for lists drawn as cards: a soft container instead of the plain surface. */
 @Composable
 fun rowColors() = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+
+/** Money for a transaction; see the amount-and-type overload above. */
+@Composable
+fun AmountText(
+    tx: TransactionRecord,
+    modifier: Modifier = Modifier,
+    style: TextStyle = AmountStyle,
+) = AmountText(tx.amountMinor, tx.currency, tx.type, modifier, style)
+
+/** The merchant of a transaction, or "Unknown merchant" when none was read. */
+@Composable
+fun merchantLabel(tx: TransactionRecord?): String = tx?.merchant ?: stringResource(R.string.unknown_merchant)
+
+/** A relative time, or "Never" when [ms] is 0, meaning nothing has happened yet. */
+@Composable
+fun relativeTimeOrNever(ms: Long): String = if (ms == 0L) stringResource(R.string.time_never) else relativeTime(ms)

@@ -20,17 +20,18 @@ import com.example.moneymatterconnector.R
 
 /**
  * A read-only field that opens a dropdown of [options]. Each option is (id, label); a null id means "none".
- * The field shows [value], or "Choose" when it is blank.
+ * The field shows the label of the option whose id is [selectedId], or "Choose" when nothing matches.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PickerField(
     label: String,
-    value: String,
+    selectedId: String?,
     options: List<Pair<String?, String>>,
     onSelect: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val value = options.firstOrNull { it.first == selectedId }?.second.orEmpty()
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(
         expanded = expanded,

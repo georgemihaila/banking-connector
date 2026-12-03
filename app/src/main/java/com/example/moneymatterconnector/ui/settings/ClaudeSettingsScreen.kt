@@ -3,7 +3,6 @@ package com.example.moneymatterconnector.ui.settings
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,6 +14,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.ui.components.FormColumn
+import com.example.moneymatterconnector.ui.components.MutedText
 import com.example.moneymatterconnector.ui.components.PasswordField
 import com.example.moneymatterconnector.ui.components.SaveAction
 import com.example.moneymatterconnector.ui.components.SubPageScaffold
@@ -52,11 +52,7 @@ private fun ClaudeSettingsContent(
         },
     ) { padding ->
         FormColumn(padding) {
-            Text(
-                stringResource(R.string.settings_claude_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            MutedText(stringResource(R.string.settings_claude_hint))
             PasswordField(
                 value = state.key,
                 onValueChange = onKeyChange,

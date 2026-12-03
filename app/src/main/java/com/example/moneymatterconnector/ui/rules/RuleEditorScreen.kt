@@ -17,7 +17,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -44,13 +43,13 @@ import com.example.moneymatterconnector.pipeline.RulePreview
 import com.example.moneymatterconnector.pipeline.RuleRequest
 import com.example.moneymatterconnector.ui.components.CategoryPickerSheet
 import com.example.moneymatterconnector.ui.components.EmptyState
+import com.example.moneymatterconnector.ui.components.CategoryField
 import com.example.moneymatterconnector.ui.components.FormColumn
 import com.example.moneymatterconnector.ui.components.PickerField
 import com.example.moneymatterconnector.ui.components.SaveAction
 import com.example.moneymatterconnector.ui.components.accountOptions
 import com.example.moneymatterconnector.ui.components.nameOf
 import com.example.moneymatterconnector.ui.components.SubPageScaffold
-import com.example.moneymatterconnector.ui.components.categoryPath
 import com.example.moneymatterconnector.ui.components.txTypeLabel
 import com.example.moneymatterconnector.ui.theme.extendedColors
 
@@ -183,14 +182,17 @@ private fun EditRuleScreen(state: RuleEditorUiState.Editing, onSave: (ParseRule)
                 }
             }
 
-            Text(stringResource(R.string.rule_category), style = MaterialTheme.typography.labelLarge)
-            OutlinedButton(onClick = { showCategory = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(categoryId?.let { categoryPath(categories, it) } ?: stringResource(R.string.no_category))
-            }
+            CategoryField(
+                label = stringResource(R.string.rule_category),
+                categories = categories,
+                categoryId = categoryId,
+                emptyText = stringResource(R.string.no_category),
+                onClick = { showCategory = true },
+            )
 
             PickerField(
                 label = stringResource(R.string.rule_account),
-                value = accountOptions.firstOrNull { it.first == accountId }?.second.orEmpty(),
+                selectedId = accountId,
                 options = accountOptions,
                 onSelect = { accountId = it },
             )
@@ -198,7 +200,7 @@ private fun EditRuleScreen(state: RuleEditorUiState.Editing, onSave: (ParseRule)
             if (type == TxType.TRANSFER) {
                 PickerField(
                     label = stringResource(R.string.rule_destination_required),
-                    value = destinationOptions.firstOrNull { it.first == transferAccountId }?.second.orEmpty(),
+                    selectedId = transferAccountId,
                     options = destinationOptions,
                     onSelect = { transferAccountId = it },
                 )
@@ -330,7 +332,7 @@ private fun AddRuleScreen(
                 } else {
                     PickerField(
                         label = stringResource(R.string.rule_app),
-                        value = appLabel,
+                        selectedId = packageName,
                         options = appOptions,
                         onSelect = { packageName = it ?: packageName },
                     )
@@ -348,19 +350,22 @@ private fun AddRuleScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Text(stringResource(R.string.rule_category_optional), style = MaterialTheme.typography.labelLarge)
-                    OutlinedButton(onClick = { showCategory = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(categoryId?.let { categoryPath(categories, it) } ?: stringResource(R.string.category_let_claude_decide))
-                    }
+                    CategoryField(
+                        label = stringResource(R.string.rule_category_optional),
+                        categories = categories,
+                        categoryId = categoryId,
+                        emptyText = stringResource(R.string.category_let_claude_decide),
+                        onClick = { showCategory = true },
+                    )
                     PickerField(
                         label = stringResource(R.string.rule_account_optional),
-                        value = accountOptions.firstOrNull { it.first == accountId }?.second.orEmpty(),
+                        selectedId = accountId,
                         options = accountOptions,
                         onSelect = { accountId = it },
                     )
                     PickerField(
                         label = stringResource(R.string.rule_destination_transfers),
-                        value = destinationOptions.firstOrNull { it.first == transferAccountId }?.second.orEmpty(),
+                        selectedId = transferAccountId,
                         options = destinationOptions,
                         onSelect = { transferAccountId = it },
                     )

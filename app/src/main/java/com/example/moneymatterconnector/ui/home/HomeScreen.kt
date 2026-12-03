@@ -1,5 +1,7 @@
 package com.example.moneymatterconnector.ui.home
 
+import com.example.moneymatterconnector.ui.components.CardListItem
+import com.example.moneymatterconnector.ui.components.relativeTimeOrNever
 import android.Manifest
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -20,7 +22,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -33,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,7 +65,6 @@ import com.example.moneymatterconnector.ui.components.notifStatusLabel
 import com.example.moneymatterconnector.ui.components.notifStatusTone
 import com.example.moneymatterconnector.ui.components.relativeTime
 import com.example.moneymatterconnector.ui.components.rememberResumeKey
-import com.example.moneymatterconnector.ui.components.rowColors
 import com.example.moneymatterconnector.ui.components.shortDateTime
 import com.example.moneymatterconnector.ui.components.txStateLabel
 
@@ -225,7 +224,7 @@ private fun ListenerStatusRow(listening: Boolean, lastConnectedAt: Long) {
         Text(
             text = stringResource(
                 R.string.home_last_connected,
-                if (lastConnectedAt == 0L) stringResource(R.string.time_never) else relativeTime(lastConnectedAt),
+                relativeTimeOrNever(lastConnectedAt),
             ),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -258,7 +257,7 @@ private fun SummaryCard(waiting: Int, queued: Int, lastCapturedAt: Long, onWaiti
                     modifier = Modifier.weight(1f),
                 )
                 StatTile(
-                    value = if (lastCapturedAt == 0L) stringResource(R.string.time_never) else relativeTime(lastCapturedAt),
+                    value = relativeTimeOrNever(lastCapturedAt),
                     label = stringResource(R.string.home_last_capture),
                     modifier = Modifier.weight(1f),
                 )
@@ -293,18 +292,15 @@ private fun NotificationRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ListItem(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick),
-        colors = rowColors(),
-        overlineContent = { Text(n.appLabel, style = MaterialTheme.typography.labelSmall) },
-        headlineContent = {
+    CardListItem(
+        modifier = modifier,
+        onClick = onClick,
+        overline = { Text(n.appLabel, style = MaterialTheme.typography.labelSmall) },
+        headline = {
             Text(n.title.ifBlank { stringResource(R.string.notif_no_title) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
-        supportingContent = { Text(n.text, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        trailingContent = {
+        supporting = { Text(n.text, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        trailing = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 StatusPill(label = notifStatusLabel(n.status), tone = notifStatusTone(n.status))
                 Text(
@@ -356,9 +352,7 @@ private fun NotificationSheet(
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AmountText(
-                        amountMinor = tx.amountMinor,
-                        currencyCode = tx.currency,
-                        type = tx.type,
+                        tx = tx,
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleLarge,
                     )

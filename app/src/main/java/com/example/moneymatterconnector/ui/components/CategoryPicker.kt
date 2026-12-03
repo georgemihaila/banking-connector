@@ -1,5 +1,7 @@
 package com.example.moneymatterconnector.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -198,6 +200,28 @@ private fun CategoryRow(
         )
         if (selected) {
             Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.category_selected), tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+/** The path of a category for display, or [emptyText] when there is none. */
+fun categoryLabel(categories: List<Category>, categoryId: String?, emptyText: String): String =
+    categoryId?.let { categoryPath(categories, it) } ?: emptyText
+
+/** A labelled button that shows the chosen category and opens the category picker when tapped. */
+@Composable
+fun CategoryField(
+    label: String,
+    categories: List<Category>,
+    categoryId: String?,
+    emptyText: String,
+    onClick: () -> Unit,
+) {
+    // The gap between the label and the button matches the form's spacing.
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+            Text(categoryLabel(categories, categoryId, emptyText))
         }
     }
 }
