@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -35,8 +38,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -107,7 +112,8 @@ fun SettingsScreen(
     when (dialog) {
         SettingsDialog.DEFAULT_ACCOUNT -> ChoiceDialog(
             title = stringResource(R.string.settings_dialog_default_account),
-            options = snap.accounts.map { it.id as String? to it.name },
+            // An account with no name would show as an empty row, so fall back to its id.
+            options = snap.accounts.map { it.id as String? to it.name.ifBlank { it.id } },
             selected = snap.defaultAccountId,
             onSelect = {
                 s.defaultAccountId = it
@@ -295,17 +301,26 @@ private fun <T> ChoiceDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
-                options.forEach { (value, label) ->
+            // Scrolls when there are many accounts, so the dialog never fills the whole screen.
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                items(options) { (value, label) ->
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable { onSelect(value) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            .heightIn(min = 56.dp)
+                            .selectable(
+                                selected = selected == value,
+                                onClick = { onSelect(value) },
+                                role = Role.RadioButton,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = selected == value, onClick = null)
-                        Text(label, modifier = Modifier.padding(start = 8.dp))
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
                     }
                 }
             }
