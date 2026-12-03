@@ -1,6 +1,16 @@
 # Moneymatter.Connector
 
-An Android app that turns your bank and payment-app notifications into transactions in your MoneyMatter budget tracker, automatically.
+An Android app that turns your bank and payment-app notifications into transactions in your [MoneyMatter](https://github.com/letehaha/moneymatter) budget tracker, automatically.
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/screenshots/home.png" alt="Home" width="160"><br><sub>Home</sub></td>
+    <td align="center"><img src="docs/screenshots/inbox.png" alt="Inbox" width="160"><br><sub>Inbox</sub></td>
+    <td align="center"><img src="docs/screenshots/apps.png" alt="Apps" width="160"><br><sub>Apps</sub></td>
+    <td align="center"><img src="docs/screenshots/rules.png" alt="Rules" width="160"><br><sub>Rules</sub></td>
+    <td align="center"><img src="docs/screenshots/settings.png" alt="Settings" width="160"><br><sub>Settings</sub></td>
+  </tr>
+</table>
 
 ## How it works
 
