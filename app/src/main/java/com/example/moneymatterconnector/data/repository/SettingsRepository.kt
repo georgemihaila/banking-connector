@@ -1,0 +1,92 @@
+package com.example.moneymatterconnector.data.repository
+
+import com.example.moneymatterconnector.data.ReviewMode
+import com.example.moneymatterconnector.data.Settings
+import com.example.moneymatterconnector.di.ApplicationScope
+import com.example.moneymatterconnector.net.Account
+import com.example.moneymatterconnector.net.Category
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** A copy of every setting at one moment. Screens observe these instead of reading preferences directly. */
+data class SettingsSnapshot(
+    val serverUrl: String,
+    val email: String,
+    val password: String,
+    val claudeKey: String,
+    val claudeModel: String,
+    val defaultCurrency: String,
+    val defaultAccountId: String?,
+    val reviewMode: ReviewMode,
+    val dedupMinutes: Int,
+    val lastCapturedAt: Long,
+    val lastConnectedAt: Long,
+    val autoImportTagId: String?,
+    val categories: List<Category>,
+    val accounts: List<Account>,
+) {
+    val hasClaude: Boolean get() = claudeKey.isNotBlank()
+    val hasServer: Boolean get() = serverUrl.isNotBlank() && email.isNotBlank() && password.isNotBlank()
+}
+
+/** Settings as a state flow, updated whenever any setting changes, plus the setters the screens use. */
+@Singleton
+class SettingsRepository @Inject constructor(
+    private val settings: Settings,
+    @ApplicationScope scope: CoroutineScope,
+) {
+    val state: StateFlow<SettingsSnapshot> = settings.changes
+        .map { read() }
+        .stateIn(scope, SharingStarted.Eagerly, read())
+
+    /** Saves the server address and sign-in. The tag on the old server no longer applies, so it is forgotten. */
+    fun saveServer(url: String, email: String, password: String) {
+        settings.serverUrl = url
+        settings.email = email
+        settings.password = password
+        settings.autoImportTagId = null // the tag belongs to a server; look it up again on the next send
+    }
+
+    fun saveClaude(key: String, model: String) {
+        settings.claudeKey = key
+        settings.claudeModel = model
+    }
+
+    fun setDefaultAccount(accountId: String?) {
+        settings.defaultAccountId = accountId
+    }
+
+    fun setReviewMode(mode: ReviewMode) {
+        settings.reviewMode = mode
+    }
+
+    fun setDefaultCurrency(currency: String) {
+        settings.defaultCurrency = currency
+    }
+
+    fun setDedupMinutes(minutes: Int) {
+        settings.dedupMinutes = minutes
+    }
+
+    private fun read() = SettingsSnapshot(
+        serverUrl = settings.serverUrl,
+        email = settings.email,
+        password = settings.password,
+        claudeKey = settings.claudeKey,
+        claudeModel = settings.claudeModel,
+        defaultCurrency = settings.defaultCurrency,
+        defaultAccountId = settings.defaultAccountId,
+        reviewMode = settings.reviewMode,
+        dedupMinutes = settings.dedupMinutes,
+        lastCapturedAt = settings.lastCapturedAt,
+        lastConnectedAt = settings.lastConnectedAt,
+        autoImportTagId = settings.autoImportTagId,
+        categories = settings.categories,
+        accounts = settings.accounts,
+    )
+}

@@ -1,5 +1,6 @@
 package com.example.moneymatterconnector.ui.settings
 
+import com.example.moneymatterconnector.data.repository.SimulationResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,7 +32,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.ui.AppViewModel
-import com.example.moneymatterconnector.ui.SimulationResult
 import com.example.moneymatterconnector.ui.components.AmountText
 import com.example.moneymatterconnector.ui.components.PickerField
 import com.example.moneymatterconnector.ui.components.StatusPill

@@ -40,8 +40,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
-import com.example.moneymatterconnector.data.Settings
 import com.example.moneymatterconnector.ui.AppViewModel
 import com.example.moneymatterconnector.ui.components.SubPageScaffold
 import com.example.moneymatterconnector.ui.theme.extendedColors
@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServerSettingsScreen(vm: AppViewModel = hiltViewModel(), onBack: () -> Unit) {
-    val s = vm.settings
+    val s by vm.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var serverUrl by remember { mutableStateOf(s.serverUrl) }
     var email by remember { mutableStateOf(s.email) }
@@ -66,7 +66,7 @@ fun ServerSettingsScreen(vm: AppViewModel = hiltViewModel(), onBack: () -> Unit)
         onBack = onBack,
         actions = {
             TextButton(onClick = {
-                saveServer(s, serverUrl, email, password)
+                vm.saveServer(serverUrl, email, password)
                 saved = true
             }) { Text(stringResource(R.string.action_save)) }
         },
@@ -124,7 +124,7 @@ fun ServerSettingsScreen(vm: AppViewModel = hiltViewModel(), onBack: () -> Unit)
                 Button(
                     enabled = !testing,
                     onClick = {
-                        saveServer(s, serverUrl, email, password)
+                        vm.saveServer(serverUrl, email, password)
                         saved = true
                         testing = true
                         result = null
@@ -172,14 +172,6 @@ fun ServerSettingsScreen(vm: AppViewModel = hiltViewModel(), onBack: () -> Unit)
             }
         }
     }
-}
-
-/** Stores the server details. Changing the server also forgets its "Auto-imported" tag, which is looked up again. */
-internal fun saveServer(s: Settings, url: String, email: String, password: String) {
-    s.serverUrl = url
-    s.email = email
-    s.password = password
-    s.autoImportTagId = null // the tag belongs to a server; look it up again on the next send
 }
 
 /** Eye icon that shows or hides a password field. */

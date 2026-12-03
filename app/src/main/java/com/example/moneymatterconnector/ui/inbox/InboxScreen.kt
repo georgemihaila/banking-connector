@@ -83,7 +83,8 @@ fun InboxScreen(vm: AppViewModel = hiltViewModel()) {
     val recent by vm.recent.collectAsStateWithLifecycle(initialValue = emptyList())
     val rules by vm.rules.collectAsStateWithLifecycle(initialValue = emptyList())
     val hidden by vm.hiddenIds.collectAsStateWithLifecycle(initialValue = emptySet())
-    val categories = vm.settings.categories
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val categories = settings.categories
     val txById = remember(transactions) { transactions.associateBy { it.id } }
     val snackbar = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()

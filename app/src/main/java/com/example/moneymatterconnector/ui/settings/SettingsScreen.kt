@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.ReviewMode
 import com.example.moneymatterconnector.net.Account
@@ -84,7 +85,7 @@ fun SettingsScreen(
     onOpenClaude: () -> Unit,
     onOpenSimulate: () -> Unit,
 ) {
-    val s = vm.settings
+    val s by vm.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resume = rememberResumeKey()
     var version by remember { mutableIntStateOf(0) }
@@ -115,7 +116,7 @@ fun SettingsScreen(
             options = snap.accounts.map { it.id as String? to it.name.ifBlank { it.id } },
             selected = snap.defaultAccountId,
             onSelect = {
-                s.defaultAccountId = it
+                vm.setDefaultAccount(it)
                 version++
                 dialog = null
             },
@@ -126,7 +127,7 @@ fun SettingsScreen(
             options = ReviewMode.entries.map { it to reviewModeLabel(it) },
             selected = snap.reviewMode,
             onSelect = {
-                s.reviewMode = it
+                vm.setReviewMode(it)
                 version++
                 dialog = null
             },
@@ -138,7 +139,7 @@ fun SettingsScreen(
             initial = snap.currency,
             keyboardType = KeyboardType.Ascii,
             onConfirm = {
-                if (it.isNotBlank()) s.defaultCurrency = it
+                if (it.isNotBlank()) vm.setDefaultCurrency(it)
                 version++
                 dialog = null
             },
@@ -150,7 +151,7 @@ fun SettingsScreen(
             initial = snap.dedupMinutes.toString(),
             keyboardType = KeyboardType.Number,
             onConfirm = {
-                s.dedupMinutes = it.filter(Char::isDigit).toIntOrNull() ?: 5
+                vm.setDedupMinutes(it.filter(Char::isDigit).toIntOrNull() ?: 5)
                 version++
                 dialog = null
             },

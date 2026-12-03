@@ -23,6 +23,18 @@ data class RulePreview(
     val transferAccountId: String? = null,
 )
 
+/** What the rule editor asks Claude to turn into a rule. */
+data class RuleRequest(
+    val packageName: String,
+    val appLabel: String,
+    val title: String,
+    val example: String,
+    val categoryId: String?,
+    val accountId: String?,
+    val instructions: String,
+    val transferAccountId: String?,
+)
+
 /**
  * Builds a rule from an example notification using Claude. It never creates a transaction, never
  * queues anything and never sends anything. Saving only stores the rule.
@@ -33,16 +45,8 @@ class RuleDrafter @Inject constructor(
     private val classifierFactory: ClaudeClassifierFactory,
 ) {
 
-    suspend fun suggest(
-        packageName: String,
-        appLabel: String,
-        title: String,
-        example: String,
-        categoryId: String?,
-        accountId: String?,
-        instructions: String,
-        transferAccountId: String?,
-    ): RulePreview {
+    suspend fun suggest(request: RuleRequest): RulePreview {
+        val (packageName, appLabel, title, example, categoryId, accountId, instructions, transferAccountId) = request
         fun failed(message: String) =
             RulePreview(packageName, null, TxType.IGNORE, categoryId, accountId, "", false, message)
 

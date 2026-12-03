@@ -96,8 +96,9 @@ fun RuleEditorScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditRuleScreen(vm: AppViewModel, rule: ParseRule, appLabel: String, onBack: () -> Unit) {
-    val categories = vm.settings.categories
-    val accounts = vm.settings.accounts
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val categories = settings.categories
+    val accounts = settings.accounts
 
     var pattern by remember(rule.id) { mutableStateOf(rule.pattern) }
     var type by remember(rule.id) { mutableStateOf(rule.type) }
@@ -259,8 +260,9 @@ private fun EditRuleScreen(vm: AppViewModel, rule: ParseRule, appLabel: String, 
 private fun AddRuleScreen(vm: AppViewModel, onBack: () -> Unit) {
     val monitored by vm.apps.collectAsStateWithLifecycle(initialValue = emptyList())
     val enabledApps = monitored.filter { it.enabled }
-    val accounts = vm.settings.accounts
-    val categories = vm.settings.categories
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val accounts = settings.accounts
+    val categories = settings.categories
     val scope = rememberCoroutineScope()
 
     var packageName by remember { mutableStateOf("") }

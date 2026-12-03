@@ -73,7 +73,8 @@ fun HomeScreen(vm: AppViewModel = hiltViewModel(), onOpenInbox: () -> Unit) {
     val pending by vm.pending.collectAsStateWithLifecycle(initialValue = emptyList())
     val transactions by vm.transactions.collectAsStateWithLifecycle(initialValue = emptyList())
     val txById = remember(transactions) { transactions.associateBy { it.id } }
-    val categories = vm.settings.categories
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val categories = settings.categories
     val resume = rememberResumeKey()
     val listening = remember(resume) { vm.listenerEnabled() }
     var selected by remember { mutableStateOf<CapturedNotification?>(null) }
@@ -130,13 +131,13 @@ fun HomeScreen(vm: AppViewModel = hiltViewModel(), onOpenInbox: () -> Unit) {
             contentPadding = listContentPadding(padding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item { ListenerStatusRow(listening = listening, lastConnectedAt = vm.settings.lastConnectedAt) }
+            item { ListenerStatusRow(listening = listening, lastConnectedAt = settings.lastConnectedAt) }
             item { PermissionsCard(vm) }
             item {
                 SummaryCard(
                     waiting = pending.size,
                     queued = queue,
-                    lastCapturedAt = vm.settings.lastCapturedAt,
+                    lastCapturedAt = settings.lastCapturedAt,
                     onWaitingClick = onOpenInbox,
                 )
             }

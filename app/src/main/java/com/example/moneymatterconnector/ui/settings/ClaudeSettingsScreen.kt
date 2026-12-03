@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.ui.AppViewModel
 import com.example.moneymatterconnector.ui.components.SubPageScaffold
@@ -33,7 +34,7 @@ import com.example.moneymatterconnector.ui.components.SubPageScaffold
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClaudeSettingsScreen(vm: AppViewModel = hiltViewModel(), onBack: () -> Unit) {
-    val s = vm.settings
+    val s by vm.settings.collectAsStateWithLifecycle()
     var key by remember { mutableStateOf(s.claudeKey) }
     var model by remember { mutableStateOf(s.claudeModel) }
     var showKey by remember { mutableStateOf(false) }
@@ -43,8 +44,7 @@ fun ClaudeSettingsScreen(vm: AppViewModel = hiltViewModel(), onBack: () -> Unit)
         onBack = onBack,
         actions = {
             TextButton(onClick = {
-                s.claudeKey = key
-                s.claudeModel = model
+                vm.saveClaude(key, model)
                 onBack()
             }) { Text(stringResource(R.string.action_save)) }
         },

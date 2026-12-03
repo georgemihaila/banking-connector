@@ -17,8 +17,10 @@ import com.example.moneymatterconnector.pipeline.NotificationProcessor
 import com.example.moneymatterconnector.pipeline.OutboxSender
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import javax.inject.Inject
 
 /** Classifies one captured notification. Retries when the network is down (Claude call failed). */
 @HiltWorker
@@ -62,6 +64,17 @@ class SendOutboxWorker @AssistedInject constructor(
         // Failures already have their own backoff in the outbox, so this run always succeeds.
         return ListenableWorker.Result.success()
     }
+}
+
+/** Asks for the send queue to run. An interface, so the repositories can be tested without WorkManager. */
+fun interface SendScheduler {
+    fun requestSend()
+}
+
+class WorkManagerSendScheduler @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+) : SendScheduler {
+    override fun requestSend() = SendWork.enqueue(context)
 }
 
 object SendWork {

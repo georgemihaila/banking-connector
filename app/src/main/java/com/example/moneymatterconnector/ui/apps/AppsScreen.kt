@@ -44,9 +44,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.MonitoredApp
+import com.example.moneymatterconnector.data.repository.InstalledApp
 import com.example.moneymatterconnector.net.Account
 import com.example.moneymatterconnector.ui.AppViewModel
-import com.example.moneymatterconnector.ui.InstalledApp
 import com.example.moneymatterconnector.ui.components.AppIcon
 import com.example.moneymatterconnector.ui.components.SectionTitle
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
@@ -72,8 +72,9 @@ fun AppsScreen(vm: AppViewModel = hiltViewModel()) {
     val selected = monitored
         .filter { it.enabled && it.label.contains(query, ignoreCase = true) }
         .sortedBy { it.label.lowercase() }
-    val accounts = vm.settings.accounts
-    val defaultAccountId = vm.settings.defaultAccountId
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val accounts = settings.accounts
+    val defaultAccountId = settings.defaultAccountId
     val available = installed.orEmpty()
         .filter { it.packageName !in selectedPkgs }
         .filter { it.label.contains(query, ignoreCase = true) }

@@ -34,9 +34,9 @@ class NotificationProcessor @Inject constructor(
     private val settings: Settings,
     private val classifierFactory: ClaudeClassifierFactory,
     @param:ApplicationContext private val context: Context,
-) {
+) : NotificationHandler {
 
-    suspend fun process(notificationId: Long) {
+    override suspend fun process(notificationId: Long) {
         val n = db.notifications().get(notificationId) ?: return
         val app = db.apps().get(n.packageName)
         if (app == null || !app.enabled) {
