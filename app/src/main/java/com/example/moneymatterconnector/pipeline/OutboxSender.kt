@@ -2,6 +2,7 @@ package com.example.moneymatterconnector.pipeline
 
 import com.example.moneymatterconnector.AppContainer
 import com.example.moneymatterconnector.data.TxState
+import com.example.moneymatterconnector.domain.RuleEngine
 import kotlin.math.min
 
 /**
@@ -34,7 +35,7 @@ class OutboxSender(private val c: AppContainer) {
                 // The note is the original notification text; the location is where the phone was when it arrived.
                 val source = tx.notificationId?.let { db.notifications().get(it) }
                 val note = source
-                    ?.let { listOf(it.title, it.text).filter(String::isNotBlank).joinToString("\n") }
+                    ?.let { RuleEngine.notificationText(it.title, it.text, separator = "\n") }
                     ?.take(MAX_NOTE_LENGTH)
                     ?.takeIf { it.isNotBlank() }
                 val location = source?.let { s ->

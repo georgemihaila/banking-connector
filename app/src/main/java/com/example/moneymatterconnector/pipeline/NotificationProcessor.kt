@@ -8,7 +8,6 @@ import com.example.moneymatterconnector.data.NotifStatus
 import com.example.moneymatterconnector.data.OutboxItem
 import com.example.moneymatterconnector.data.ParseRule
 import com.example.moneymatterconnector.data.ReviewMode
-import com.example.moneymatterconnector.data.RuleSource
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxState
 import com.example.moneymatterconnector.data.TxType
@@ -37,7 +36,7 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
             return
         }
 
-        val fullText = fullText(n)
+        val fullText = RuleEngine.notificationText(n.title, n.text)
         for (rule in db.rules().enabledFor(n.packageName)) {
             val groups = RuleEngine.match(rule.pattern, fullText) ?: continue
             db.rules().hit(rule.id)
@@ -50,7 +49,7 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
                 setResult(n, NotifStatus.UNCLASSIFIED, "Rule matched but no amount was found", rule.id, null)
                 return
             }
-            record(n, app, rule, draft)
+            record(n, app, rule, rule.categoryId, draft)
             return
         }
 
@@ -80,29 +79,16 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
             // Remember the pattern so similar notifications are ignored without calling Claude again.
             val ruleId = result.regex?.takeIf { problem == null }?.let {
                 db.rules().insert(
-                    ParseRule(
-                        packageName = n.packageName,
-                        pattern = it,
-                        type = TxType.IGNORE,
-                        categoryId = null,
-                        source = RuleSource.AI,
-                        trusted = true,
-                        createdAt = System.currentTimeMillis(),
-                    )
+                    ParseRule.ai(n.packageName, it, TxType.IGNORE, categoryId = null, trusted = true)
                 )
             }
             setResult(n, NotifStatus.IGNORED, "Claude: not a transaction. ${result.reason.orEmpty()}", ruleId, null)
             return
         }
 
-        val type = when (result.type?.uppercase()) {
-            "INCOME" -> TxType.INCOME
-            "EXPENSE" -> TxType.EXPENSE
-            "TRANSFER" -> TxType.TRANSFER
-            else -> {
-                setResult(n, NotifStatus.UNCLASSIFIED, "Claude did not say expense, income or transfer", null, null)
-                return
-            }
+        val type = result.txType() ?: run {
+            setResult(n, NotifStatus.UNCLASSIFIED, "Claude did not say expense, income or transfer", null, null)
+            return
         }
         val amount = result.amount?.let(RuleEngine::parseAmountMinor)
         if (amount == null) {
@@ -113,17 +99,8 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
         // The AI regex is only kept if it reproduces the amount on this very notification.
         val regex = result.regex
         val rule = if (regex != null && problem == null) {
-            val id = db.rules().insert(
-                ParseRule(
-                    packageName = n.packageName,
-                    pattern = regex,
-                    type = type,
-                    categoryId = categoryId,
-                    source = RuleSource.AI,
-                    trusted = false, // becomes trusted when you approve the transaction
-                    createdAt = System.currentTimeMillis(),
-                )
-            )
+            // Untrusted until you approve the transaction.
+            val id = db.rules().insert(ParseRule.ai(n.packageName, regex, type, categoryId, trusted = false))
             db.rules().get(id)
         } else null
 
@@ -134,12 +111,8 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
             merchant = result.merchant,
             cardLast4 = result.cardLast4?.takeLast(4),
         )
-        if (rule != null) {
-            record(n, app, rule, draft)
-        } else {
-            // Still useful: the transaction is created for review, just without a stored rule.
-            recordWithoutRule(n, app, categoryId, draft)
-        }
+        // Without a rule the transaction is still created for review, just not linked to a stored rule.
+        record(n, app, rule, categoryId, draft)
     }
 
     /** Asks Claude. Returns null after recording the failure when Claude could not answer. */
@@ -161,44 +134,28 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
         return RuleEngine.problem(result.regex, fullText, amount)
     }
 
-    private suspend fun record(n: CapturedNotification, app: MonitoredApp, rule: ParseRule, draft: Draft) {
-        recordInternal(
-            n = n,
-            app = app,
-            ruleId = rule.id,
-            categoryId = rule.categoryId,
-            trusted = rule.trusted,
-            draft = draft,
-            accountId = rule.accountId,
-            transferAccountId = rule.transferAccountId,
-        )
-    }
-
-    private suspend fun recordWithoutRule(n: CapturedNotification, app: MonitoredApp, categoryId: String?, draft: Draft) {
-        recordInternal(n, app, null, categoryId, trusted = false, draft = draft)
-    }
-
-    private suspend fun recordInternal(
+    /**
+     * Stores the transaction(s) for one notification. [rule] is the rule that read it, or null when Claude
+     * read it without a stored rule. Trust, account and transfer destination come from the rule.
+     */
+    private suspend fun record(
         n: CapturedNotification,
         app: MonitoredApp,
-        ruleId: Long?,
+        rule: ParseRule?,
         categoryId: String?,
-        trusted: Boolean,
         draft: Draft,
-        accountId: String? = null,
-        transferAccountId: String? = null,
     ) {
-        val source = accountId ?: app.accountId ?: c.settings.defaultAccountId
+        val source = rule?.accountId ?: app.accountId ?: c.settings.defaultAccountId
         val windowMs = c.settings.dedupMinutes * 60_000L
-        val state = stateFor(trusted)
+        val state = stateFor(rule?.trusted ?: false)
 
         if (draft.type == TxType.TRANSFER) {
-            val destination = transferAccountId
+            val destination = rule?.transferAccountId
             if (destination == null) {
-                setResult(n, NotifStatus.UNCLASSIFIED, "This is a transfer. Set its destination account in Rules.", ruleId, null)
+                setResult(n, NotifStatus.UNCLASSIFIED, "This is a transfer. Set its destination account in Rules.", rule?.id, null)
                 return
             }
-            recordTransfer(n, ruleId, categoryId, state, draft, source, destination, windowMs)
+            recordTransfer(n, rule?.id, categoryId, state, draft, source, destination, windowMs)
             return
         }
 
@@ -207,12 +164,12 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
             if (duplicate.merchant == null && draft.merchant != null) {
                 c.db.transactions().setMerchant(duplicate.id, draft.merchant)
             }
-            setResult(n, NotifStatus.DUPLICATE, "Same payment as transaction #${duplicate.id}", ruleId, duplicate.id)
+            setResult(n, NotifStatus.DUPLICATE, "Same payment as transaction #${duplicate.id}", rule?.id, duplicate.id)
             return
         }
 
-        val txId = insertTx(n, draft.type, source, draft, categoryId, ruleId, state)
-        setResult(n, NotifStatus.TRANSACTION, noteFor(state), ruleId, txId)
+        val txId = insertTx(n, draft.type, source, draft, categoryId, rule?.id, state)
+        setResult(n, NotifStatus.TRANSACTION, noteFor(state), rule?.id, txId)
     }
 
     /**
@@ -237,8 +194,7 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
             return
         }
 
-        val incoming = db.transactions()
-            .similar(draft.amountMinor, draft.currency, n.postedAt - windowMs, n.postedAt + windowMs)
+        val incoming = similar(n, draft, windowMs)
             .firstOrNull { it.type == TxType.INCOME && it.accountId == destination && it.pairId == null }
 
         val outId = insertTx(n, TxType.EXPENSE, source, draft, categoryId, ruleId, state)
@@ -258,13 +214,16 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
         draft: Draft,
         account: String?,
         windowMs: Long,
-    ): TransactionRecord? = c.db.transactions()
-        .similar(draft.amountMinor, draft.currency, n.postedAt - windowMs, n.postedAt + windowMs)
+    ): TransactionRecord? = similar(n, draft, windowMs)
         .firstOrNull { other ->
             other.type == type &&
                 (other.accountId == null || account == null || other.accountId == account) &&
                 (other.cardLast4 == null || draft.cardLast4 == null || other.cardLast4 == draft.cardLast4)
         }
+
+    /** Non-rejected transactions with the same amount and currency close in time to this notification. */
+    private suspend fun similar(n: CapturedNotification, draft: Draft, windowMs: Long): List<TransactionRecord> =
+        c.db.transactions().similar(draft.amountMinor, draft.currency, n.postedAt - windowMs, n.postedAt + windowMs)
 
     private suspend fun insertTx(
         n: CapturedNotification,
@@ -323,6 +282,4 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
         c.db.notifications().setResult(n.id, status, note, ruleId, txId)
     }
 
-    private fun fullText(n: CapturedNotification): String =
-        listOf(n.title, n.text).filter { it.isNotBlank() }.joinToString(" | ")
 }

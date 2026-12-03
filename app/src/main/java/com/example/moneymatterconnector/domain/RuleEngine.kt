@@ -18,13 +18,20 @@ data class Draft(
 object RuleEngine {
     private val GROUP_NAMES = listOf("amount", "currency", "merchant", "card", "date")
 
+    /** The compiled pattern, or null when it is not a valid regular expression. */
+    fun compileOrNull(pattern: String): Pattern? = try {
+        Pattern.compile(pattern)
+    } catch (e: PatternSyntaxException) {
+        null
+    }
+
+    /** The title and text joined, leaving out a blank part. */
+    fun notificationText(title: String, text: String, separator: String = " | "): String =
+        listOf(title, text).filter { it.isNotBlank() }.joinToString(separator)
+
     /** Returns the named groups if [pattern] matches [text], otherwise null. Invalid patterns never match. */
     fun match(pattern: String, text: String): Map<String, String>? {
-        val compiled = try {
-            Pattern.compile(pattern)
-        } catch (e: PatternSyntaxException) {
-            return null
-        }
+        val compiled = compileOrNull(pattern) ?: return null
         val m = compiled.matcher(text)
         if (!m.find()) return null
         val groups = mutableMapOf<String, String>()
@@ -39,12 +46,7 @@ object RuleEngine {
         return groups
     }
 
-    fun isValid(pattern: String): Boolean = try {
-        Pattern.compile(pattern)
-        true
-    } catch (e: PatternSyntaxException) {
-        false
-    }
+    fun isValid(pattern: String): Boolean = compileOrNull(pattern) != null
 
     fun draft(groups: Map<String, String>, type: TxType, defaultCurrency: String): Draft? {
         val amount = groups["amount"]?.let(::parseAmountMinor) ?: return null

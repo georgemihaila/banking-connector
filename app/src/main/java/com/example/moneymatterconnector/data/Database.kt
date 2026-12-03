@@ -63,7 +63,30 @@ data class ParseRule(
     val accountId: String? = null,
     /** Destination account for TRANSFER rules. */
     val transferAccountId: String? = null,
-)
+) {
+    companion object {
+        /** A rule written by Claude or saved from an example. [trusted] rules send without review. */
+        fun ai(
+            packageName: String,
+            pattern: String,
+            type: TxType,
+            categoryId: String?,
+            trusted: Boolean,
+            accountId: String? = null,
+            transferAccountId: String? = null,
+        ) = ParseRule(
+            packageName = packageName,
+            pattern = pattern,
+            type = type,
+            categoryId = categoryId,
+            source = RuleSource.AI,
+            trusted = trusted,
+            accountId = accountId,
+            transferAccountId = transferAccountId,
+            createdAt = System.currentTimeMillis(),
+        )
+    }
+}
 
 @Entity(tableName = "transaction_record", indices = [Index("occurredAt")])
 data class TransactionRecord(
@@ -178,9 +201,6 @@ interface TransactionDao {
     @Query("UPDATE transaction_record SET categoryId = :categoryId WHERE id = :id")
     suspend fun setCategory(id: Long, categoryId: String?)
 
-    @Query("SELECT COUNT(*) FROM transaction_record WHERE state = :state")
-    fun countByState(state: TxState): Flow<Int>
-
     /** Non-rejected transactions with the same amount and currency in a time window (for duplicate detection). */
     @Query(
         "SELECT * FROM transaction_record WHERE amountMinor = :amountMinor AND currency = :currency " +
@@ -238,25 +258,26 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun outbox(): OutboxDao
 }
 
-/** Adds the per-rule account column. Existing data is kept. */
-val MIGRATION_1_2 = object : Migration(1, 2) {
+/** Builds a migration that runs each statement in [sql], in order. Existing data is kept. */
+private fun migration(from: Int, vararg sql: String) = object : Migration(from, from + 1) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("ALTER TABLE parse_rule ADD COLUMN accountId TEXT")
+        sql.forEach { db.execSQL(it) }
     }
 }
+
+/** Adds the per-rule account column. */
+val MIGRATION_1_2 = migration(1, "ALTER TABLE parse_rule ADD COLUMN accountId TEXT")
 
 /** Adds transfer destination on rules and the link between the two legs of a transfer. */
-val MIGRATION_2_3 = object : Migration(2, 3) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("ALTER TABLE parse_rule ADD COLUMN transferAccountId TEXT")
-        db.execSQL("ALTER TABLE transaction_record ADD COLUMN pairId INTEGER")
-    }
-}
+val MIGRATION_2_3 = migration(
+    2,
+    "ALTER TABLE parse_rule ADD COLUMN transferAccountId TEXT",
+    "ALTER TABLE transaction_record ADD COLUMN pairId INTEGER",
+)
 
-/** Adds the location where each notification arrived. Existing data is kept. */
-val MIGRATION_3_4 = object : Migration(3, 4) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("ALTER TABLE captured_notification ADD COLUMN latitude REAL")
-        db.execSQL("ALTER TABLE captured_notification ADD COLUMN longitude REAL")
-    }
-}
+/** Adds the location where each notification arrived. */
+val MIGRATION_3_4 = migration(
+    3,
+    "ALTER TABLE captured_notification ADD COLUMN latitude REAL",
+    "ALTER TABLE captured_notification ADD COLUMN longitude REAL",
+)

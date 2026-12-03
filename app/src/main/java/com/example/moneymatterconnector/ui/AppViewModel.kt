@@ -47,7 +47,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     val recent = db.notifications().recent()
     val pending = db.transactions().byState(TxState.PENDING_REVIEW)
-    val queued = db.transactions().byState(TxState.QUEUED)
     val queueCount = db.outbox().count()
     val sent = db.transactions().sent()
     val transactions = db.transactions().all()
@@ -112,8 +111,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun legIds(tx: TransactionRecord): Set<Long> = setOfNotNull(tx.id, tx.pairId)
 
-    /** Approving a transaction sends it and marks its rule as trusted, so similar ones send without review. */
-    /** Approving a transfer leg approves its other leg too. Only items still waiting for review are sent. */
+    /**
+     * Approving a transaction sends it and marks its rule as trusted, so similar ones send without review.
+     * Approving a transfer leg approves its other leg too. Only items still waiting for review are sent.
+     */
     fun approve(tx: TransactionRecord) = viewModelScope.launch {
         tx.ruleId?.let { db.rules().trust(it) }
         for (leg in legsOf(tx)) {

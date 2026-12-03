@@ -2,7 +2,6 @@ package com.example.moneymatterconnector.net
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -10,11 +9,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.addJsonObject
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.IOException
 
 /**
  * Returns the first complete {...} object in [text], skipping braces that appear inside JSON strings
@@ -75,31 +71,25 @@ class ClaudeClassifier(
                     put("content", user)
                 }
             }
-        }.toString()
+        }
 
         val request = Request.Builder()
             .url("https://api.anthropic.com/v1/messages")
             .header("x-api-key", apiKey)
             .header("anthropic-version", "2023-06-01")
-            .post(body.toRequestBody("application/json".toMediaType()))
+            .post(body.toJsonBody())
             .build()
 
-        http.newCall(request).execute().use { response ->
-            val raw = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IOException("Claude HTTP ${response.code}: ${raw.take(200)}")
-            val root = Json.parseToJsonElement(raw).jsonObject
-            val text = root["content"]!!.jsonArray
-                .first { it.jsonObject["type"]?.jsonPrimitive?.content == "text" }
-                .jsonObject["text"]!!.jsonPrimitive.content
-            val json = extractJsonObject(text)
-                ?: error("Claude did not return JSON. Reply started with: ${text.take(300)}")
-            LENIENT_JSON.decodeFromString(Classification.serializer(), json)
-        }
+        val root = LenientJson.parseToJsonElement(http.call(request).orThrow("Claude")).jsonObject
+        val text = root["content"]!!.jsonArray
+            .first { it.jsonObject["type"]?.jsonPrimitive?.content == "text" }
+            .jsonObject["text"]!!.jsonPrimitive.content
+        val json = extractJsonObject(text)
+            ?: error("Claude did not return JSON. Reply started with: ${text.take(300)}")
+        LenientJson.decodeFromString(Classification.serializer(), json)
     }
 
     companion object {
-        private val LENIENT_JSON = Json { ignoreUnknownKeys = true }
-
         private val SYSTEM_PROMPT = """
             You read one phone notification from a bank, payment or wallet app and decide whether it records money
             spent (EXPENSE) or money received (INCOME). Reply with JSON only, no prose, with these keys:

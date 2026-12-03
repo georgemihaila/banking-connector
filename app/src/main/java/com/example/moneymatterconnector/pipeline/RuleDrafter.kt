@@ -2,7 +2,6 @@ package com.example.moneymatterconnector.pipeline
 
 import com.example.moneymatterconnector.AppContainer
 import com.example.moneymatterconnector.data.ParseRule
-import com.example.moneymatterconnector.data.RuleSource
 import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.domain.RuleEngine
 import java.math.BigDecimal
@@ -48,14 +47,9 @@ class RuleDrafter(private val c: AppContainer) {
             return failed("Claude error: ${e.message?.take(200)}")
         }
 
-        val fullText = listOf(title, example).filter { it.isNotBlank() }.joinToString(" | ")
+        val fullText = RuleEngine.notificationText(title, example)
         val amount = result.amount?.let(RuleEngine::parseAmountMinor)
-        val type = when {
-            !result.isTransaction -> TxType.IGNORE
-            result.type?.uppercase() == "INCOME" -> TxType.INCOME
-            result.type?.uppercase() == "TRANSFER" -> TxType.TRANSFER
-            else -> TxType.EXPENSE
-        }
+        val type = if (!result.isTransaction) TxType.IGNORE else result.txType() ?: TxType.EXPENSE
         val pattern = result.regex
         val matches = pattern != null &&
             RuleEngine.match(pattern, fullText) != null &&
@@ -93,16 +87,14 @@ class RuleDrafter(private val c: AppContainer) {
         require(p.matchesExample) { "The rule does not match its example" }
         require(p.type != TxType.TRANSFER || p.transferAccountId != null) { "A transfer needs a destination account" }
         return c.db.rules().insert(
-            ParseRule(
+            ParseRule.ai(
                 packageName = p.packageName,
                 pattern = pattern,
                 type = p.type,
                 categoryId = p.categoryId,
-                source = RuleSource.AI,
                 trusted = true,
                 accountId = p.accountId,
                 transferAccountId = p.transferAccountId,
-                createdAt = System.currentTimeMillis(),
             )
         )
     }

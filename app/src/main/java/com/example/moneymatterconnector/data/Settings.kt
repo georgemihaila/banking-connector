@@ -7,8 +7,15 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.example.moneymatterconnector.net.Account
 import com.example.moneymatterconnector.net.Category
+import com.example.moneymatterconnector.net.LenientJson
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
 
 enum class ReviewMode { AUTO_TRUSTED, ALWAYS_REVIEW, ALWAYS_AUTO }
 
@@ -25,74 +32,81 @@ class Settings(context: Context) {
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
     )
 
-    private val json = Json { ignoreUnknownKeys = true }
+    /** Emits once for every change to any setting, so observers can re-read them. */
+    val changes: Flow<Unit> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(Unit) }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.conflate()
 
-    var serverUrl: String
-        get() = prefs.getString(KEY_SERVER, "").orEmpty()
-        set(v) = prefs.edit { putString(KEY_SERVER, v.trim().trimEnd('/')) }
-
-    var email: String
-        get() = prefs.getString(KEY_EMAIL, "").orEmpty()
-        set(v) = prefs.edit { putString(KEY_EMAIL, v.trim()) }
-
-    var password: String
-        get() = prefs.getString(KEY_PASSWORD, "").orEmpty()
-        set(v) = prefs.edit { putString(KEY_PASSWORD, v) }
-
-    var claudeKey: String
-        get() = prefs.getString(KEY_CLAUDE_KEY, "").orEmpty()
-        set(v) = prefs.edit { putString(KEY_CLAUDE_KEY, v.trim()) }
-
-    var claudeModel: String
-        get() = prefs.getString(KEY_CLAUDE_MODEL, DEFAULT_MODEL).orEmpty()
-        set(v) = prefs.edit { putString(KEY_CLAUDE_MODEL, v.trim()) }
-
-    var defaultCurrency: String
-        get() = prefs.getString(KEY_CURRENCY, "RON").orEmpty()
-        set(v) = prefs.edit { putString(KEY_CURRENCY, v.trim().uppercase()) }
-
-    var defaultAccountId: String?
-        get() = prefs.getString(KEY_DEFAULT_ACCOUNT, null)
-        set(v) = prefs.edit { putString(KEY_DEFAULT_ACCOUNT, v) }
-
-    var reviewMode: ReviewMode
-        get() = runCatching { ReviewMode.valueOf(prefs.getString(KEY_REVIEW, "")!!) }
-            .getOrDefault(ReviewMode.AUTO_TRUSTED)
-        set(v) = prefs.edit { putString(KEY_REVIEW, v.name) }
-
-    var dedupMinutes: Int
-        get() = prefs.getInt(KEY_DEDUP, 5)
-        set(v) = prefs.edit { putInt(KEY_DEDUP, v) }
+    var serverUrl: String by string(KEY_SERVER) { it.trim().trimEnd('/') }
+    var email: String by string(KEY_EMAIL) { it.trim() }
+    var password: String by string(KEY_PASSWORD)
+    var claudeKey: String by string(KEY_CLAUDE_KEY) { it.trim() }
+    var claudeModel: String by string(KEY_CLAUDE_MODEL, DEFAULT_MODEL) { it.trim() }
+    var defaultCurrency: String by string(KEY_CURRENCY, "RON") { it.trim().uppercase() }
+    var defaultAccountId: String? by nullableString(KEY_DEFAULT_ACCOUNT)
+    var reviewMode: ReviewMode by enumPref(KEY_REVIEW, ReviewMode.AUTO_TRUSTED)
+    var dedupMinutes: Int by int(KEY_DEDUP, 5)
 
     /** Time (ms) of the last notification the listener received, for the Home status. */
-    var lastCapturedAt: Long
-        get() = prefs.getLong(KEY_LAST_CAPTURED, 0L)
-        set(v) = prefs.edit { putLong(KEY_LAST_CAPTURED, v) }
+    var lastCapturedAt: Long by long(KEY_LAST_CAPTURED)
 
     /** Time (ms) the listener last connected to the system. */
-    var lastConnectedAt: Long
-        get() = prefs.getLong(KEY_LAST_CONNECTED, 0L)
-        set(v) = prefs.edit { putLong(KEY_LAST_CONNECTED, v) }
+    var lastConnectedAt: Long by long(KEY_LAST_CONNECTED)
 
     /** Id of the "Auto-imported" tag on the MoneyMatter server. Cleared when the server settings are saved. */
-    var autoImportTagId: String?
-        get() = prefs.getString(KEY_AUTO_TAG, null)
-        set(v) = prefs.edit { putString(KEY_AUTO_TAG, v) }
+    var autoImportTagId: String? by nullableString(KEY_AUTO_TAG)
+
+    var categories: List<Category> by jsonList(KEY_CATEGORIES, Category.serializer())
+    var accounts: List<Account> by jsonList(KEY_ACCOUNTS, Account.serializer())
 
     val hasClaude: Boolean get() = claudeKey.isNotBlank()
     val hasServer: Boolean get() = serverUrl.isNotBlank() && email.isNotBlank() && password.isNotBlank()
 
-    var categories: List<Category>
-        get() = prefs.getString(KEY_CATEGORIES, null)?.let {
-            json.decodeFromString(ListSerializer(Category.serializer()), it)
-        }.orEmpty()
-        set(v) = prefs.edit { putString(KEY_CATEGORIES, json.encodeToString(ListSerializer(Category.serializer()), v)) }
+    private fun <T> pref(read: () -> T, write: (T) -> Unit): ReadWriteProperty<Any?, T> =
+        object : ReadWriteProperty<Any?, T> {
+            override fun getValue(thisRef: Any?, property: KProperty<*>): T = read()
+            override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) = write(value)
+        }
 
-    var accounts: List<Account>
-        get() = prefs.getString(KEY_ACCOUNTS, null)?.let {
-            json.decodeFromString(ListSerializer(Account.serializer()), it)
-        }.orEmpty()
-        set(v) = prefs.edit { putString(KEY_ACCOUNTS, json.encodeToString(ListSerializer(Account.serializer()), v)) }
+    /** A text setting. [normalize] runs before every save. */
+    private fun string(key: String, default: String = "", normalize: (String) -> String = { it }) = pref(
+        read = { prefs.getString(key, default).orEmpty() },
+        write = { value -> prefs.edit { putString(key, normalize(value)) } },
+    )
+
+    private fun nullableString(key: String) = pref<String?>(
+        read = { prefs.getString(key, null) },
+        write = { value -> prefs.edit { putString(key, value) } },
+    )
+
+    private fun int(key: String, default: Int) = pref(
+        read = { prefs.getInt(key, default) },
+        write = { value -> prefs.edit { putInt(key, value) } },
+    )
+
+    private fun long(key: String, default: Long = 0L) = pref(
+        read = { prefs.getLong(key, default) },
+        write = { value -> prefs.edit { putLong(key, value) } },
+    )
+
+    /** An enum setting, stored by name. An unknown or missing name reads as [default]. */
+    private inline fun <reified E : Enum<E>> enumPref(key: String, default: E) = pref(
+        read = { enumValues<E>().firstOrNull { it.name == prefs.getString(key, "") } ?: default },
+        write = { value -> prefs.edit { putString(key, value.name) } },
+    )
+
+    /** A list stored as one JSON string. */
+    private fun <T> jsonList(key: String, item: KSerializer<T>): ReadWriteProperty<Any?, List<T>> {
+        val listSerializer = ListSerializer(item)
+        return pref(
+            read = {
+                prefs.getString(key, null)?.let { LenientJson.decodeFromString(listSerializer, it) }.orEmpty()
+            },
+            write = { value -> prefs.edit { putString(key, LenientJson.encodeToString(listSerializer, value)) } },
+        )
+    }
 
     companion object {
         const val DEFAULT_MODEL = "claude-sonnet-5-5"

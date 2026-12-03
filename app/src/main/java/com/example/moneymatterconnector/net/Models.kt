@@ -1,5 +1,6 @@
 package com.example.moneymatterconnector.net
 
+import com.example.moneymatterconnector.data.TxType
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -20,4 +21,12 @@ data class Classification(
     val categoryId: String? = null,
     val regex: String? = null,
     val reason: String? = null,
-)
+) {
+    /** The transaction type Claude named, or null when it named none of expense, income or transfer. */
+    fun txType(): TxType? = when (type?.uppercase()) {
+        "EXPENSE" -> TxType.EXPENSE
+        "INCOME" -> TxType.INCOME
+        "TRANSFER" -> TxType.TRANSFER
+        else -> null
+    }
+}

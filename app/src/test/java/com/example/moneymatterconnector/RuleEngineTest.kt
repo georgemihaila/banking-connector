@@ -1,6 +1,7 @@
 package com.example.moneymatterconnector
 
 import com.example.moneymatterconnector.data.TxType
+import com.example.moneymatterconnector.domain.Draft
 import com.example.moneymatterconnector.domain.RuleEngine
 import com.example.moneymatterconnector.net.extractJsonObject
 import org.junit.Assert.assertEquals
@@ -10,16 +11,21 @@ import org.junit.Test
 
 class RuleEngineTest {
 
+    private val text = "Ai plătit 44.00 RON la EXAMPLE SHOP SRL."
+    private val good = """Ai plătit (?<amount>\d+[.,]\d{2}) (?<currency>[A-Z]{3}) la (?<merchant>[^.]+)"""
+
     private val btPay = """Ai plătit (?<amount>\d+[.,]\d{2}) (?<currency>[A-Z]{3}) la (?<merchant>[^.]+)"""
     private val btPayFx = """la (?<merchant>.+?) cu cardul \*(?<card>\d{4}) in valoare de (?<amount>\d+[.,]\d{2}) (?<currency>[A-Z]{3})"""
     private val wallet = """(?<currency>[A-Z]{3})\s?(?<amount>\d+(?:[.,]\d{2})?) with .*?••(?<card>\d{4})"""
     private val revolut = """Sent you (?<currency>[A-Z]{3})(?<amount>\d+(?:[.,]\d{2})?)"""
 
+    /** The draft that [pattern] gives for [text], in RON unless the notification names a currency. */
+    private fun draft(pattern: String, text: String, type: TxType = TxType.EXPENSE): Draft =
+        RuleEngine.draft(RuleEngine.match(pattern, text)!!, type, "RON")!!
+
     @Test
     fun bankPaymentExtractsMerchantAndAmount() {
-        val text = "Ai plătit 44.00 RON la EXAMPLE SHOP SRL BUCURESTI."
-        val groups = RuleEngine.match(btPay, text)!!
-        val draft = RuleEngine.draft(groups, TxType.EXPENSE, "RON")!!
+        val draft = draft(btPay, "Ai plătit 44.00 RON la EXAMPLE SHOP SRL BUCURESTI.")
         assertEquals(4400L, draft.amountMinor)
         assertEquals("RON", draft.currency)
         assertEquals("EXAMPLE SHOP SRL BUCURESTI", draft.merchant)
@@ -28,7 +34,7 @@ class RuleEngineTest {
     @Test
     fun foreignCurrencyPaymentExtractsCardAndCurrency() {
         val text = "Pentru tranzactia efectuata la SAMPLE* STREAMING SUB cu cardul *1234 in valoare de 21.78 EUR(Euro)"
-        val draft = RuleEngine.draft(RuleEngine.match(btPayFx, text)!!, TxType.EXPENSE, "RON")!!
+        val draft = draft(btPayFx, text)
         assertEquals(2178L, draft.amountMinor)
         assertEquals("EUR", draft.currency)
         assertEquals("1234", draft.cardLast4)
@@ -37,7 +43,7 @@ class RuleEngineTest {
 
     @Test
     fun walletNotificationWithoutSpaceAfterCurrency() {
-        val draft = RuleEngine.draft(RuleEngine.match(wallet, "RON640.16 with Example Card ••1234")!!, TxType.EXPENSE, "RON")!!
+        val draft = draft(wallet, "RON640.16 with Example Card ••1234")
         assertEquals(64016L, draft.amountMinor)
         assertEquals("1234", draft.cardLast4)
         assertNull(draft.merchant)
@@ -45,7 +51,7 @@ class RuleEngineTest {
 
     @Test
     fun incomeNotificationFromRevolut() {
-        val draft = RuleEngine.draft(RuleEngine.match(revolut, "Sent you RON120. Tap to say thank you")!!, TxType.INCOME, "RON")!!
+        val draft = draft(revolut, "Sent you RON120. Tap to say thank you", TxType.INCOME)
         assertEquals(TxType.INCOME, draft.type)
         assertEquals(12000L, draft.amountMinor)
     }
@@ -62,9 +68,55 @@ class RuleEngineTest {
 
     @Test
     fun aiRuleIsValidOnlyIfAmountIsReproduced() {
-        val text = "Ai plătit 44.00 RON la EXAMPLE SHOP SRL BUCURESTI."
         assertTrue(RuleEngine.validates(btPay, text, 4400L))
         assertTrue(!RuleEngine.validates(btPay, text, 4500L))
+    }
+
+    @Test
+    fun workingRegexHasNoProblem() {
+        assertNull(RuleEngine.problem(good, text, 4400L))
+    }
+
+    @Test
+    fun missingRegexIsReported() {
+        assertEquals("it did not include a regular expression", RuleEngine.problem(null, text, 4400L))
+        assertEquals("it did not include a regular expression", RuleEngine.problem("  ", text, 4400L))
+    }
+
+    @Test
+    fun invalidRegexIsReported() {
+        assertEquals("the regular expression is not valid", RuleEngine.problem("(?<amount>", text, 4400L))
+    }
+
+    @Test
+    fun nonMatchingRegexIsReported() {
+        assertEquals(
+            "the regular expression does not match the notification text",
+            RuleEngine.problem("Sent you (?<amount>\\d+)", text, 4400L),
+        )
+    }
+
+    @Test
+    fun missingAmountGroupIsReported() {
+        val problem = RuleEngine.problem("Ai plătit \\d+[.,]\\d{2} RON", text, 4400L)
+        assertEquals("the regular expression has no (?<amount>...) group", problem)
+    }
+
+    @Test
+    fun wrongAmountIsReported() {
+        assertTrue(RuleEngine.problem(good, text, 9900L)!!.contains("44.00"))
+    }
+
+    @Test
+    fun ignoreRulesOnlyNeedAMatch() {
+        assertNull(RuleEngine.problem("Ai plătit .*", text, null))
+    }
+
+    @Test
+    fun notificationTextSkipsBlankParts() {
+        assertEquals("Title | Body", RuleEngine.notificationText("Title", "Body"))
+        assertEquals("Body", RuleEngine.notificationText(" ", "Body"))
+        assertEquals("Title\nBody", RuleEngine.notificationText("Title", "Body", separator = "\n"))
     }
 
     @Test
