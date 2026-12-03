@@ -2,6 +2,7 @@ package com.example.moneymatterconnector.ui
 
 import android.app.Application
 import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.core.app.NotificationManagerCompat
@@ -97,6 +98,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Saves a rule you reviewed. Nothing is processed and no transaction is created. */
     suspend fun saveRule(preview: RulePreview): Long = drafter.save(preview)
+
+    /** Saves changes made in the rule editor. */
+    fun updateRule(rule: ParseRule) = viewModelScope.launch {
+        db.rules().update(rule)
+    }
+
+    /** App name for a package: the monitored name, else the installed app's name, else a plain fallback. */
+    fun installedLabel(packageName: String): String = try {
+        val pm = getApplication<Application>().packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+    } catch (e: PackageManager.NameNotFoundException) {
+        "Uninstalled app"
+    }
 
     fun setRuleEnabled(rule: ParseRule, enabled: Boolean) = viewModelScope.launch {
         db.rules().setEnabled(rule.id, enabled)

@@ -342,6 +342,8 @@ private fun AccountPicker(
 @Composable
 fun RulesScreen(vm: AppViewModel = viewModel()) {
     val rules by vm.rules.collectAsState(initial = emptyList())
+    val monitoredApps by vm.apps.collectAsState(initial = emptyList())
+    val labels = monitoredApps.associate { it.packageName to it.label }
     var showAdd by remember { mutableStateOf(false) }
     if (showAdd) {
         AddRuleDialog(vm) { showAdd = false }
@@ -359,17 +361,23 @@ fun RulesScreen(vm: AppViewModel = viewModel()) {
         }
         item { Button(onClick = { showAdd = true }) { Text("Add rule") } }
         if (rules.isEmpty()) item { Text("No rules yet.") }
-        items(rules, key = { it.id }) { rule -> RuleCard(rule, vm) }
+        items(rules, key = { it.id }) { rule ->
+            RuleCard(rule, vm, appLabel = labels[rule.packageName] ?: vm.installedLabel(rule.packageName))
+        }
     }
 }
 
 @Composable
-private fun RuleCard(rule: ParseRule, vm: AppViewModel) {
-    Card(Modifier.fillMaxWidth()) {
+private fun RuleCard(rule: ParseRule, vm: AppViewModel, appLabel: String) {
+    var editing by remember { mutableStateOf(false) }
+    if (editing) {
+        EditRuleDialog(vm, rule, appLabel) { editing = false }
+    }
+    Card(Modifier.fillMaxWidth().clickable { editing = true }) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${rule.packageName} · ${rule.type.name.lowercase()} · ${rule.source.name.lowercase()}" +
+                    "$appLabel · ${rule.type.name.lowercase()} · ${rule.source.name.lowercase()}" +
                         if (rule.trusted) " · trusted" else " · needs approval",
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.weight(1f),

@@ -39,6 +39,13 @@ object RuleEngine {
         return groups
     }
 
+    fun isValid(pattern: String): Boolean = try {
+        Pattern.compile(pattern)
+        true
+    } catch (e: PatternSyntaxException) {
+        false
+    }
+
     fun draft(groups: Map<String, String>, type: TxType, defaultCurrency: String): Draft? {
         val amount = groups["amount"]?.let(::parseAmountMinor) ?: return null
         return Draft(

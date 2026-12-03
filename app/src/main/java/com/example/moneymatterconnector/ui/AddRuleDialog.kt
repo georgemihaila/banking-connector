@@ -51,13 +51,24 @@ fun AddRuleDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     var instructions by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<RulePreview?>(null) }
+    var showCategoryPicker by remember { mutableStateOf(false) }
 
     val appLabel = enabledApps.firstOrNull { it.packageName == packageName }?.label.orEmpty()
     val appOptions: List<Pair<String?, String>> = enabledApps.map { it.packageName to it.label }
-    val categoryOptions: List<Pair<String?, String>> =
-        listOf(null to "Let Claude decide") + categories.map { it.id to it.name }
     val accountOptions: List<Pair<String?, String>> =
         listOf(null to "App's account (default)") + accounts.map { it.id to it.name }
+
+    if (showCategoryPicker) {
+        CategoryPickerDialog(
+            categories = categories,
+            selectedId = categoryId,
+            onSelect = {
+                categoryId = it
+                showCategoryPicker = false
+            },
+            onDismiss = { showCategoryPicker = false },
+        )
+    }
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -86,11 +97,12 @@ fun AddRuleDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        PickerField(
-                            "Category (optional)",
-                            categoryOptions.firstOrNull { it.first == categoryId }?.second.orEmpty(),
-                            categoryOptions,
-                        ) { categoryId = it }
+                        Column(Modifier.fillMaxWidth()) {
+                            Text("Category (optional)", style = MaterialTheme.typography.labelMedium)
+                            OutlinedButton(onClick = { showCategoryPicker = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(categoryId?.let { categoryPath(categories, it) } ?: "Let Claude decide")
+                            }
+                        }
                         PickerField(
                             "Account (optional)",
                             accountOptions.firstOrNull { it.first == accountId }?.second.orEmpty(),
@@ -162,7 +174,7 @@ fun AddRuleDialog(vm: AppViewModel, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun PickerField(
+internal fun PickerField(
     label: String,
     value: String,
     options: List<Pair<String?, String>>,

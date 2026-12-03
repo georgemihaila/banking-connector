@@ -2,6 +2,7 @@ package com.example.moneymatterconnector
 
 import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.domain.RuleEngine
+import com.example.moneymatterconnector.net.extractJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -64,6 +65,18 @@ class RuleEngineTest {
         val text = "Ai plătit 44.00 RON la EXAMPLE SHOP SRL BUCURESTI."
         assertTrue(RuleEngine.validates(btPay, text, 4400L))
         assertTrue(!RuleEngine.validates(btPay, text, 4500L))
+    }
+
+    @Test
+    fun jsonExtractionIgnoresBracesInsideStrings() {
+        val reply = """Here you go: {"isTransaction": true, "regex": "card \\d{4}"} thanks {x}"""
+        assertEquals("""{"isTransaction": true, "regex": "card \\d{4}"}""", extractJsonObject(reply))
+    }
+
+    @Test
+    fun jsonExtractionReturnsNullWithoutObject() {
+        assertNull(extractJsonObject("I cannot help with that."))
+        assertNull(extractJsonObject("{ truncated"))
     }
 
     @Test

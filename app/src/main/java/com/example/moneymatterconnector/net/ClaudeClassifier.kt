@@ -16,6 +16,38 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 
+/**
+ * Returns the first complete {...} object in [text], skipping braces that appear inside JSON strings
+ * (for example a regex such as \d{4}). Returns null when there is no complete object.
+ */
+internal fun extractJsonObject(text: String): String? {
+    val start = text.indexOf('{')
+    if (start < 0) return null
+    var depth = 0
+    var inString = false
+    var escaped = false
+    for (i in start until text.length) {
+        val ch = text[i]
+        if (inString) {
+            when {
+                escaped -> escaped = false
+                ch == '\\' -> escaped = true
+                ch == '"' -> inString = false
+            }
+        } else {
+            when (ch) {
+                '"' -> inString = true
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return text.substring(start, i + 1)
+                }
+            }
+        }
+    }
+    return null
+}
+
 /** Asks Claude whether a notification is a money movement and, if so, how to read it and which category fits. */
 class ClaudeClassifier(
     private val http: OkHttpClient,
@@ -35,7 +67,7 @@ class ClaudeClassifier(
 
         val body = buildJsonObject {
             put("model", model)
-            put("max_tokens", 800)
+            put("max_tokens", 1500)
             put("system", SYSTEM_PROMPT)
             putJsonArray("messages") {
                 addJsonObject {
@@ -59,7 +91,8 @@ class ClaudeClassifier(
             val text = root["content"]!!.jsonArray
                 .first { it.jsonObject["type"]?.jsonPrimitive?.content == "text" }
                 .jsonObject["text"]!!.jsonPrimitive.content
-            val json = text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1)
+            val json = extractJsonObject(text)
+                ?: error("Claude did not return JSON. Reply started with: ${text.take(300)}")
             LENIENT_JSON.decodeFromString(Classification.serializer(), json)
         }
     }

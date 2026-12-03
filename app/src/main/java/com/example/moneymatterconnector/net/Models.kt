@@ -3,7 +3,7 @@ package com.example.moneymatterconnector.net
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class Category(val id: String, val name: String)
+data class Category(val id: String, val name: String, val parentId: String? = null)
 
 @Serializable
 data class Account(val id: String, val name: String)

@@ -11,6 +11,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.Cookie
@@ -80,7 +82,11 @@ class MoneyMatterClient(
 
     suspend fun categories(): List<Category> = getList("/api/v1/categories") { obj ->
         val id = obj["id"]?.jsonPrimitive?.content ?: return@getList null
-        Category(id, obj["name"]?.jsonPrimitive?.content ?: id)
+        Category(
+            id = id,
+            name = obj["name"]?.jsonPrimitive?.content ?: id,
+            parentId = (obj["parentId"] as? JsonPrimitive)?.contentOrNull,
+        )
     }
 
     /** Creates one transaction. Returns the server id when the response contains one. */

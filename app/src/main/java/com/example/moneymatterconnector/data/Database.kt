@@ -8,6 +8,7 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.Update
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -122,6 +123,9 @@ interface RuleDao {
 
     @Query("UPDATE parse_rule SET hitCount = hitCount + 1 WHERE id = :id")
     suspend fun hit(id: Long)
+
+    @Update
+    suspend fun update(rule: ParseRule)
 
     @Query("DELETE FROM parse_rule WHERE id = :id")
     suspend fun delete(id: Long)
