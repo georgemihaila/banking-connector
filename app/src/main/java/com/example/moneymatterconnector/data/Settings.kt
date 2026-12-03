@@ -32,9 +32,17 @@ class Settings(context: Context) {
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
     )
 
-    /** Emits once for every change to any setting, so observers can re-read them. */
-    val changes: Flow<Unit> = callbackFlow {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(Unit) }
+    /**
+     * Emits once for every change to a setting, so observers can re-read them. The capture time is
+     * left out: it is saved for every notification on the phone, see [lastCapturedChanges].
+     */
+    val changes: Flow<Unit> = preferenceChanges { key -> key != KEY_LAST_CAPTURED }
+
+    /** Emits once for every save of the capture time. */
+    val lastCapturedChanges: Flow<Unit> = preferenceChanges { key -> key == KEY_LAST_CAPTURED }
+
+    private fun preferenceChanges(accept: (String?) -> Boolean): Flow<Unit> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (accept(key)) trySend(Unit) }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }.conflate()

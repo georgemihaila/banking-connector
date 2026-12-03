@@ -54,14 +54,13 @@ class HomeViewModel @Inject constructor(
             pendingCount = pending.size,
             queuedCount = queued,
             categories = s.categories,
-            lastCapturedAt = s.lastCapturedAt,
             lastConnectedAt = s.lastConnectedAt,
             permissions = readPermissions(),
         )
     }
 
-    val uiState: StateFlow<HomeUiState> = combine(content, resumes) { state, _ ->
-        state.copy(permissions = readPermissions())
+    val uiState: StateFlow<HomeUiState> = combine(content, resumes, settings.lastCapturedAt) { state, _, captured ->
+        state.copy(lastCapturedAt = captured, permissions = readPermissions())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(permissions = readPermissions()))
 
     fun onResume() = resumes.update { it + 1 }
