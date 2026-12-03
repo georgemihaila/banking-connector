@@ -80,10 +80,8 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenInbox: () -> Unit) {
     val resume = rememberResumeKey()
     LaunchedEffect(resume) { vm.onResume() }
 
-    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        vm.onResume()
-    }
-    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    // One launcher for every runtime permission: the permission to ask for is passed to launch().
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         vm.onResume()
     }
 
@@ -92,9 +90,9 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenInbox: () -> Unit) {
         onOpenInbox = onOpenInbox,
         onSetCategory = vm::onSetCategory,
         onOpenListenerSettings = { context.startActivity(vm.listenerSettingsIntent()) },
-        onRequestNotifications = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+        onRequestNotifications = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
         onOpenBatterySettings = { context.startActivity(vm.batteryIntent()) },
-        onRequestLocation = { locationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION) },
+        onRequestLocation = { permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION) },
         onOpenAppSettings = { context.startActivity(appDetailsIntent(context)) },
     )
 }
@@ -367,7 +365,7 @@ private fun NotificationSheet(
                     StatusPill(label = txStateLabel(tx.state))
                 }
                 Text(
-                    stringResource(R.string.notif_category, categoryName ?: stringResource(R.string.notif_category_none)),
+                    stringResource(R.string.notif_category, categoryName ?: stringResource(R.string.none)),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (tx.state == TxState.SENT) {

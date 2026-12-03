@@ -22,7 +22,7 @@ private class PendingDecision(val tx: TransactionRecord, val approve: Boolean, v
  */
 @Singleton
 class DecisionQueue @Inject constructor(
-    @ApplicationScope private val scope: CoroutineScope,
+    @param:ApplicationScope private val scope: CoroutineScope,
     private val transactions: TransactionRepository,
 ) {
     private val undecided = LinkedHashMap<Long, PendingDecision>()

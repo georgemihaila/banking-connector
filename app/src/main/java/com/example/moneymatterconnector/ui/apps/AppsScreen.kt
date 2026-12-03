@@ -49,6 +49,7 @@ import com.example.moneymatterconnector.ui.components.AppIcon
 import com.example.moneymatterconnector.ui.components.SectionTitle
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
 import com.example.moneymatterconnector.ui.components.listContentPadding
+import com.example.moneymatterconnector.ui.components.nameOf
 import com.example.moneymatterconnector.ui.components.rowColors
 
 /**
@@ -144,8 +145,8 @@ fun AppsContent(
                 items(selected, key = { "sel-${it.packageName}" }) { m ->
                     MonitoredAppRow(
                         app = m,
-                        accountName = if (m.accountId == null) null else accounts.firstOrNull { it.id == m.accountId }?.name,
-                        defaultName = accounts.firstOrNull { it.id == defaultAccountId }?.name,
+                        accountName = if (m.accountId == null) null else accounts.nameOf(m.accountId),
+                        defaultName = accounts.nameOf(defaultAccountId),
                         hasAccounts = accounts.isNotEmpty(),
                         onToggle = { onSetEnabled(InstalledApp(m.packageName, m.label), false) },
                         onOpenAccount = { accountFor = m },
@@ -266,7 +267,7 @@ private fun AccountSheet(
     onSelect: (String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val defaultName = accounts.firstOrNull { it.id == defaultId }?.name ?: stringResource(R.string.not_set)
+    val defaultName = accounts.nameOf(defaultId) ?: stringResource(R.string.not_set)
     ModalBottomSheet(onDismissRequest = onDismiss) {
         // Lazy and scrollable, so a long account list scrolls inside the sheet instead of running off the bottom.
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {

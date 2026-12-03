@@ -71,9 +71,9 @@
     <string name="inbox_transfer_in">Transfer in (linked)</string>
     <string name="inbox_transfer_out">Transfer out (linked)</string>
     <string name="no_category">No category</string>
+    <string name="none">None</string>
     <string name="not_set">Not set</string>
     <string name="notif_category">Category: %1$s</string>
-    <string name="notif_category_none">None</string>
     <string name="notif_no_title">(no title)</string>
     <string name="notif_sent_in_moneymatter">Sent. Change it in MoneyMatter.</string>
     <string name="perm_battery_title">Battery unrestricted</string>
@@ -98,7 +98,6 @@
     <string name="rule_asking_claude">Asking Claude…</string>
     <string name="rule_category">Category</string>
     <string name="rule_category_optional">Category (optional)</string>
-    <string name="rule_claude_decides">Let Claude decide</string>
     <string name="rule_destination_required">Destination account (required for transfers)</string>
     <string name="rule_destination_transfers">Destination account (only for transfers)</string>
     <string name="rule_edit_title">Edit rule</string>
@@ -113,9 +112,7 @@
     <string name="rule_needs_approval">Needs approval</string>
     <string name="rule_new_title">New rule</string>
     <string name="rule_no_amount">Matches, but no amount group was found.</string>
-    <string name="rule_no_category">No category</string>
     <string name="rule_no_match">No match for this text.</string>
-    <string name="rule_none">None</string>
     <string name="rule_not_found">This rule no longer exists</string>
     <string name="rule_not_match">Does not match the example.</string>
     <string name="rule_nothing_saved">Nothing is saved or processed until you press Save rule.</string>

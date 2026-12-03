@@ -1,43 +1,36 @@
 package com.example.moneymatterconnector.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
+import com.example.moneymatterconnector.ui.components.FormColumn
+import com.example.moneymatterconnector.ui.components.PasswordField
+import com.example.moneymatterconnector.ui.components.SaveAction
 import com.example.moneymatterconnector.ui.components.SubPageScaffold
 import com.example.moneymatterconnector.ui.theme.extendedColors
 
@@ -73,17 +66,10 @@ private fun ServerSettingsContent(
         title = stringResource(R.string.settings_server),
         onBack = onBack,
         actions = {
-            TextButton(onClick = onSave) { Text(stringResource(R.string.action_save)) }
+            SaveAction(onClick = onSave)
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        FormColumn(padding) {
             Text(
                 stringResource(R.string.settings_server_hint),
                 style = MaterialTheme.typography.bodyMedium,
@@ -105,14 +91,12 @@ private fun ServerSettingsContent(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            PasswordField(
                 value = state.password,
                 onValueChange = onPasswordChange,
-                label = { Text(stringResource(R.string.settings_password)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                visualTransformation = if (state.showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = { PasswordToggle(state.showPassword, onToggleShowPassword) },
+                label = stringResource(R.string.settings_password),
+                visible = state.showPassword,
+                onToggleVisible = onToggleShowPassword,
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -155,16 +139,5 @@ private fun ServerSettingsContent(
                 }
             }
         }
-    }
-}
-
-/** Eye icon that shows or hides a password field. */
-@Composable
-internal fun PasswordToggle(visible: Boolean, onToggle: () -> Unit) {
-    IconButton(onClick = onToggle) {
-        Icon(
-            if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-            contentDescription = stringResource(if (visible) R.string.action_hide else R.string.action_show),
-        )
     }
 }

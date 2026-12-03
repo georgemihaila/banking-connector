@@ -15,7 +15,6 @@ import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,7 +25,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -46,6 +44,7 @@ import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.ParseRule
 import com.example.moneymatterconnector.data.RuleSource
 import com.example.moneymatterconnector.ui.components.AppIcon
+import com.example.moneymatterconnector.ui.components.ConfirmDialog
 import com.example.moneymatterconnector.ui.components.EmptyState
 import com.example.moneymatterconnector.ui.components.StatusPill
 import com.example.moneymatterconnector.ui.components.Tone
@@ -93,17 +92,16 @@ fun RulesContent(
     var pendingDelete by remember { mutableStateOf<ParseRule?>(null) }
 
     pendingDelete?.let { rule ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text(stringResource(R.string.rules_delete_title)) },
-            text = { Text(stringResource(R.string.rules_delete_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDelete(rule)
-                    pendingDelete = null
-                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
+        ConfirmDialog(
+            title = stringResource(R.string.rules_delete_title),
+            text = stringResource(R.string.rules_delete_body),
+            confirmLabel = stringResource(R.string.action_delete),
+            destructive = true,
+            onConfirm = {
+                onDelete(rule)
+                pendingDelete = null
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.action_cancel)) } },
+            onDismiss = { pendingDelete = null },
         )
     }
 

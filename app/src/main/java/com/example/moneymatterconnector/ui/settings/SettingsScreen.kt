@@ -53,6 +53,7 @@ import com.example.moneymatterconnector.data.ReviewMode
 import com.example.moneymatterconnector.ui.components.SectionTitle
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
 import com.example.moneymatterconnector.ui.components.listContentPadding
+import com.example.moneymatterconnector.ui.components.nameOf
 import com.example.moneymatterconnector.ui.components.rememberResumeKey
 import com.example.moneymatterconnector.ui.components.reviewModeLabel
 import com.example.moneymatterconnector.ui.components.rowColors
@@ -108,7 +109,7 @@ fun SettingsContent(
     onOpenBatterySettings: () -> Unit,
 ) {
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
-    val defaultAccountName = state.accounts.firstOrNull { it.id == state.defaultAccountId }?.name
+    val defaultAccountName = state.accounts.nameOf(state.defaultAccountId)
     val notSet = stringResource(R.string.not_set)
 
     when (dialog) {

@@ -2,15 +2,13 @@ package com.example.moneymatterconnector.ui.rules
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material3.Button
@@ -46,7 +44,11 @@ import com.example.moneymatterconnector.pipeline.RulePreview
 import com.example.moneymatterconnector.pipeline.RuleRequest
 import com.example.moneymatterconnector.ui.components.CategoryPickerSheet
 import com.example.moneymatterconnector.ui.components.EmptyState
+import com.example.moneymatterconnector.ui.components.FormColumn
 import com.example.moneymatterconnector.ui.components.PickerField
+import com.example.moneymatterconnector.ui.components.SaveAction
+import com.example.moneymatterconnector.ui.components.accountOptions
+import com.example.moneymatterconnector.ui.components.nameOf
 import com.example.moneymatterconnector.ui.components.SubPageScaffold
 import com.example.moneymatterconnector.ui.components.categoryPath
 import com.example.moneymatterconnector.ui.components.txTypeLabel
@@ -110,8 +112,8 @@ private fun EditRuleScreen(state: RuleEditorUiState.Editing, onSave: (ParseRule)
     val sampleMessage = checkSample(pattern, type, sample)?.describe()
 
     val accountOptions: List<Pair<String?, String>> =
-        listOf(null to stringResource(R.string.rule_account_default)) + accounts.map { it.id to it.name }
-    val destinationOptions: List<Pair<String?, String>> = accounts.map { it.id to it.name }
+        accounts.accountOptions(stringResource(R.string.rule_account_default))
+    val destinationOptions: List<Pair<String?, String>> = accounts.accountOptions()
 
     if (showCategory) {
         CategoryPickerSheet(
@@ -129,7 +131,7 @@ private fun EditRuleScreen(state: RuleEditorUiState.Editing, onSave: (ParseRule)
         title = stringResource(R.string.rule_edit_title),
         onBack = onBack,
         actions = {
-            TextButton(
+            SaveAction(
                 enabled = canSave,
                 onClick = {
                     onSave(
@@ -143,17 +145,10 @@ private fun EditRuleScreen(state: RuleEditorUiState.Editing, onSave: (ParseRule)
                         ),
                     )
                 },
-            ) { Text(stringResource(R.string.action_save)) }
+            )
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        FormColumn(padding, PaddingValues(horizontal = 16.dp, vertical = 8.dp), spacing = 16.dp) {
             Text(
                 stringResource(R.string.rule_app_label, state.appLabel),
                 style = MaterialTheme.typography.titleSmall,
@@ -190,7 +185,7 @@ private fun EditRuleScreen(state: RuleEditorUiState.Editing, onSave: (ParseRule)
 
             Text(stringResource(R.string.rule_category), style = MaterialTheme.typography.labelLarge)
             OutlinedButton(onClick = { showCategory = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(categoryId?.let { categoryPath(categories, it) } ?: stringResource(R.string.rule_no_category))
+                Text(categoryId?.let { categoryPath(categories, it) } ?: stringResource(R.string.no_category))
             }
 
             PickerField(
@@ -274,8 +269,8 @@ private fun AddRuleScreen(
     val appLabel = enabledApps.firstOrNull { it.packageName == packageName }?.label.orEmpty()
     val appOptions: List<Pair<String?, String>> = enabledApps.map { it.packageName to it.label }
     val accountOptions: List<Pair<String?, String>> =
-        listOf(null to stringResource(R.string.rule_account_default)) + accounts.map { it.id to it.name }
-    val destinationOptions: List<Pair<String?, String>> = accounts.map { it.id to it.name }
+        accounts.accountOptions(stringResource(R.string.rule_account_default))
+    val destinationOptions: List<Pair<String?, String>> = accounts.accountOptions()
     val p = state.preview
 
     // Back from the review goes to the form, not out of the page.
@@ -328,14 +323,7 @@ private fun AddRuleScreen(
             }
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        FormColumn(padding, PaddingValues(horizontal = 16.dp, vertical = 8.dp), spacing = 16.dp) {
             if (p == null) {
                 if (enabledApps.isEmpty()) {
                     Text(stringResource(R.string.rule_need_app), style = MaterialTheme.typography.bodyLarge)
@@ -362,7 +350,7 @@ private fun AddRuleScreen(
                     )
                     Text(stringResource(R.string.rule_category_optional), style = MaterialTheme.typography.labelLarge)
                     OutlinedButton(onClick = { showCategory = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(categoryId?.let { categoryPath(categories, it) } ?: stringResource(R.string.rule_claude_decides))
+                        Text(categoryId?.let { categoryPath(categories, it) } ?: stringResource(R.string.category_let_claude_decide))
                     }
                     PickerField(
                         label = stringResource(R.string.rule_account_optional),
@@ -392,15 +380,15 @@ private fun AddRuleScreen(
                 }
             } else {
                 val categoryName = categories.firstOrNull { it.id == p.categoryId }?.name
-                    ?: stringResource(R.string.rule_no_category)
-                val accountName = accounts.firstOrNull { it.id == p.accountId }?.name
+                    ?: stringResource(R.string.no_category)
+                val accountName = accounts.nameOf(p.accountId)
                     ?: stringResource(R.string.rule_account_default)
                 Text(p.summary, style = MaterialTheme.typography.bodyLarge)
                 Text(stringResource(R.string.rule_summary_category, categoryName), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.rule_summary_account, accountName), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.rule_regex_title), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    p.pattern ?: stringResource(R.string.rule_none),
+                    p.pattern ?: stringResource(R.string.none),
                     style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                 )
                 Text(
