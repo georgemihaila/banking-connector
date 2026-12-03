@@ -11,6 +11,8 @@ import com.example.moneymatterconnector.data.OutboxItem
 import com.example.moneymatterconnector.data.ParseRule
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxState
+import com.example.moneymatterconnector.pipeline.RuleDrafter
+import com.example.moneymatterconnector.pipeline.RulePreview
 import com.example.moneymatterconnector.work.SendWork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -79,6 +81,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             MonitoredApp(app.packageName, app.label, existing?.enabled ?: true, accountId)
         )
     }
+
+    private val drafter = RuleDrafter(container)
+
+    /** Asks Claude for a rule from an example. Creates nothing; the result is shown for review. */
+    suspend fun suggestRule(
+        packageName: String,
+        appLabel: String,
+        title: String,
+        example: String,
+        categoryId: String?,
+        accountId: String?,
+        instructions: String,
+    ): RulePreview = drafter.suggest(packageName, appLabel, title, example, categoryId, accountId, instructions)
+
+    /** Saves a rule you reviewed. Nothing is processed and no transaction is created. */
+    suspend fun saveRule(preview: RulePreview): Long = drafter.save(preview)
 
     fun setRuleEnabled(rule: ParseRule, enabled: Boolean) = viewModelScope.launch {
         db.rules().setEnabled(rule.id, enabled)

@@ -9,6 +9,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 enum class TxType { EXPENSE, INCOME, IGNORE }
@@ -52,6 +54,8 @@ data class ParseRule(
     val enabled: Boolean = true,
     val hitCount: Int = 0,
     val createdAt: Long,
+    /** Account override for this rule. Null uses the app's account, then the default account. */
+    val accountId: String? = null,
 )
 
 @Entity(tableName = "transaction_record", indices = [Index("occurredAt")])
@@ -195,7 +199,7 @@ interface OutboxDao {
         TransactionRecord::class,
         OutboxItem::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -204,4 +208,11 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun rules(): RuleDao
     abstract fun transactions(): TransactionDao
     abstract fun outbox(): OutboxDao
+}
+
+/** Adds the per-rule account column. Existing data is kept. */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE parse_rule ADD COLUMN accountId TEXT")
+    }
 }

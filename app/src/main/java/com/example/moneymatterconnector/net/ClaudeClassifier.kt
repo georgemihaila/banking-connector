@@ -27,9 +27,11 @@ class ClaudeClassifier(
         title: String,
         text: String,
         categories: List<Category>,
+        hints: String = "",
     ): Classification = withContext(Dispatchers.IO) {
         val categoryLines = categories.joinToString("\n") { "${it.id}: ${it.name}" }
-        val user = "App: $appLabel\nTitle: $title\nText: $text\n\nCategories (use only these ids, or null):\n$categoryLines"
+        val hintText = if (hints.isBlank()) "" else "\n\nUser instructions for this kind of notification (follow them): $hints"
+        val user = "App: $appLabel\nTitle: $title\nText: $text\n\nCategories (use only these ids, or null):\n$categoryLines$hintText"
 
         val body = buildJsonObject {
             put("model", model)

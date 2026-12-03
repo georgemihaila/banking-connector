@@ -70,11 +70,9 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(vm: AppViewModel = viewModel()) {
-    val context = LocalContext.current
     val recent by vm.recent.collectAsState(initial = emptyList())
     val queue by vm.queueCount.collectAsState(initial = 0)
     val pending by vm.pending.collectAsState(initial = emptyList())
-    val listening = vm.listenerEnabled()
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -83,37 +81,12 @@ fun HomeScreen(vm: AppViewModel = viewModel()) {
         item {
             Text("Home", style = MaterialTheme.typography.headlineMedium)
         }
-        item {
-            StatusCard(
-                title = if (listening) "Listening to notifications" else "Notification access is off",
-                body = if (listening) "Enabled apps are being captured."
-                else "Turn on access so the app can read notifications from your chosen apps.",
-            ) {
-                if (!listening) {
-                    Button(onClick = { context.startActivity(vm.listenerSettingsIntent()) }) {
-                        Text("Open access settings")
-                    }
-                }
-            }
-        }
+        item { PermissionsCard(vm) }
         item {
             StatusCard(
                 title = "$queue waiting to send",
                 body = "${pending.size} waiting for your review",
             ) {}
-        }
-        item {
-            val unrestricted = vm.batteryUnrestricted()
-            StatusCard(
-                title = if (unrestricted) "Battery use is unrestricted" else "Battery optimisation may stop listening",
-                body = "Android can stop background apps. Unrestricted battery use keeps the listener alive.",
-            ) {
-                if (!unrestricted) {
-                    OutlinedButton(onClick = { context.startActivity(vm.batteryIntent()) }) {
-                        Text("Allow unrestricted battery")
-                    }
-                }
-            }
         }
         item {
             StatusCard(
@@ -369,6 +342,10 @@ private fun AccountPicker(
 @Composable
 fun RulesScreen(vm: AppViewModel = viewModel()) {
     val rules by vm.rules.collectAsState(initial = emptyList())
+    var showAdd by remember { mutableStateOf(false) }
+    if (showAdd) {
+        AddRuleDialog(vm) { showAdd = false }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -380,6 +357,7 @@ fun RulesScreen(vm: AppViewModel = viewModel()) {
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
+        item { Button(onClick = { showAdd = true }) { Text("Add rule") } }
         if (rules.isEmpty()) item { Text("No rules yet.") }
         items(rules, key = { it.id }) { rule -> RuleCard(rule, vm) }
     }

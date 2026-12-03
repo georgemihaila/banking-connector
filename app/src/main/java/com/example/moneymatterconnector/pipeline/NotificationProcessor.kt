@@ -136,7 +136,7 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
 
     private suspend fun record(n: CapturedNotification, app: MonitoredApp, rule: ParseRule, draft: Draft) {
         val categoryId = rule.categoryId
-        recordInternal(n, app, rule.id, categoryId, rule.trusted, draft)
+        recordInternal(n, app, rule.id, categoryId, rule.trusted, draft, rule.accountId)
     }
 
     private suspend fun recordWithoutRule(n: CapturedNotification, app: MonitoredApp, categoryId: String?, draft: Draft) {
@@ -150,6 +150,7 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
         categoryId: String?,
         trusted: Boolean,
         draft: Draft,
+        accountId: String? = null,
     ) {
         val db = c.db
         val windowMs = c.settings.dedupMinutes * 60_000L
@@ -182,7 +183,7 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
                 cardLast4 = draft.cardLast4,
                 occurredAt = n.postedAt,
                 categoryId = categoryId,
-                accountId = app.accountId ?: c.settings.defaultAccountId,
+                accountId = accountId ?: app.accountId ?: c.settings.defaultAccountId,
                 state = state,
                 createdAt = System.currentTimeMillis(),
             )
