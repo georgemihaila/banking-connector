@@ -64,6 +64,16 @@ class Settings(context: Context) {
         get() = prefs.getInt(KEY_DEDUP, 5)
         set(v) = prefs.edit { putInt(KEY_DEDUP, v) }
 
+    /** Time (ms) of the last notification the listener received, for the Home status. */
+    var lastCapturedAt: Long
+        get() = prefs.getLong(KEY_LAST_CAPTURED, 0L)
+        set(v) = prefs.edit { putLong(KEY_LAST_CAPTURED, v) }
+
+    /** Time (ms) the listener last connected to the system. */
+    var lastConnectedAt: Long
+        get() = prefs.getLong(KEY_LAST_CONNECTED, 0L)
+        set(v) = prefs.edit { putLong(KEY_LAST_CONNECTED, v) }
+
     val hasClaude: Boolean get() = claudeKey.isNotBlank()
     val hasServer: Boolean get() = serverUrl.isNotBlank() && email.isNotBlank() && password.isNotBlank()
 
@@ -92,5 +102,7 @@ class Settings(context: Context) {
         private const val KEY_DEDUP = "dedup_minutes"
         private const val KEY_CATEGORIES = "categories"
         private const val KEY_ACCOUNTS = "accounts"
+        private const val KEY_LAST_CAPTURED = "last_captured"
+        private const val KEY_LAST_CONNECTED = "last_connected"
     }
 }

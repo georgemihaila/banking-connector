@@ -1,11 +1,13 @@
 package com.example.moneymatterconnector.capture
 
 import android.app.Notification
+import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.example.moneymatterconnector.MoneyMatterApp
 import com.example.moneymatterconnector.data.CapturedNotification
 import com.example.moneymatterconnector.work.ProcessNotificationWorker
+import com.example.moneymatterconnector.capture.KeepAliveService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +30,7 @@ class NotificationCaptureService : NotificationListenerService() {
 
         val container = (application as MoneyMatterApp).container
         val pkg = sbn.packageName
+        container.settings.lastCapturedAt = System.currentTimeMillis()
         scope.launch {
             val app = container.db.apps().get(pkg)
             if (app == null || !app.enabled) return@launch
@@ -42,6 +45,19 @@ class NotificationCaptureService : NotificationListenerService() {
             )
             ProcessNotificationWorker.enqueue(applicationContext, id)
         }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        val container = (application as MoneyMatterApp).container
+        container.settings.lastConnectedAt = System.currentTimeMillis()
+        KeepAliveService.start(this)
+    }
+
+    /** Without this, a disconnect (memory pressure, system restart of the listener) stops capture until the app is reopened. */
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        requestRebind(ComponentName(this, NotificationCaptureService::class.java))
     }
 
     override fun onDestroy() {

@@ -102,6 +102,25 @@ fun HomeScreen(vm: AppViewModel = viewModel()) {
                 body = "${pending.size} waiting for your review",
             ) {}
         }
+        item {
+            val unrestricted = vm.batteryUnrestricted()
+            StatusCard(
+                title = if (unrestricted) "Battery use is unrestricted" else "Battery optimisation may stop listening",
+                body = "Android can stop background apps. Unrestricted battery use keeps the listener alive.",
+            ) {
+                if (!unrestricted) {
+                    OutlinedButton(onClick = { context.startActivity(vm.batteryIntent()) }) {
+                        Text("Allow unrestricted battery")
+                    }
+                }
+            }
+        }
+        item {
+            StatusCard(
+                title = "Last notification: ${formatTime(vm.settings.lastCapturedAt)}",
+                body = "Listener last connected: ${formatTime(vm.settings.lastConnectedAt)}",
+            ) {}
+        }
         item { Text("Recent notifications", style = MaterialTheme.typography.titleMedium) }
         items(recent, key = { it.id }) { NotificationRow(it) }
     }
@@ -511,6 +530,9 @@ private fun saveServer(s: com.example.moneymatterconnector.data.Settings, url: S
     s.email = email
     s.password = password
 }
+
+private fun formatTime(ms: Long): String =
+    if (ms == 0L) "never" else DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(ms))
 
 private fun reviewLabel(mode: ReviewMode) = when (mode) {
     ReviewMode.AUTO_TRUSTED -> "Auto for trusted"

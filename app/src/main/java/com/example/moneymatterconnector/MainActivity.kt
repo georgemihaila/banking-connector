@@ -1,6 +1,11 @@
 package com.example.moneymatterconnector
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.example.moneymatterconnector.capture.KeepAliveService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -36,9 +41,17 @@ import com.example.moneymatterconnector.ui.theme.MoneymatterConnectorTheme
 import com.example.moneymatterconnector.work.SendWork
 
 class MainActivity : ComponentActivity() {
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        // Re-starts the keep-alive service each time the app opens, in case Android stopped it.
+        KeepAliveService.start(this)
         SendWork.schedulePeriodic(this)
         setContent {
             MoneymatterConnectorTheme {

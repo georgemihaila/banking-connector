@@ -36,6 +36,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun listenerSettingsIntent(): Intent = Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
 
+    fun batteryUnrestricted(): Boolean {
+        val app = getApplication<Application>()
+        return app.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName)
+    }
+
+    /** Opens the system prompt that lets the app run without battery restrictions. */
+    fun batteryIntent(): Intent = Intent(
+        android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+        android.net.Uri.parse("package:${getApplication<Application>().packageName}"),
+    )
+
     /** Approving a transaction sends it and marks its rule as trusted, so similar ones send without review. */
     fun approve(tx: TransactionRecord) = viewModelScope.launch {
         tx.ruleId?.let { db.rules().trust(it) }
