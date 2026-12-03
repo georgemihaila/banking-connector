@@ -22,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 
 import androidx.compose.ui.Modifier
@@ -31,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.moneymatterconnector.R
-import com.example.moneymatterconnector.ui.AppViewModel
+import com.example.moneymatterconnector.data.MonitoredApp
 import com.example.moneymatterconnector.ui.components.AmountText
 import com.example.moneymatterconnector.ui.components.PickerField
 import com.example.moneymatterconnector.ui.components.StatusPill
@@ -41,21 +40,27 @@ import com.example.moneymatterconnector.ui.components.notifStatusLabel
 import com.example.moneymatterconnector.ui.components.notifStatusTone
 import com.example.moneymatterconnector.ui.components.txStateLabel
 import com.example.moneymatterconnector.ui.components.txTypeLabel
-import com.example.moneymatterconnector.data.MonitoredApp
-import kotlinx.coroutines.launch
 
 /** Sends a typed notification through the same steps as a captured one. It creates real records. */
+@Composable
+fun SimulateScreen(vm: SimulateViewModel = hiltViewModel(), onBack: () -> Unit) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    SimulateContent(state = state, onRun = vm::simulate, onBack = onBack)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SimulateScreen(vm: AppViewModel = hiltViewModel(), onBack: () -> Unit) {
-    val monitored by vm.apps.collectAsStateWithLifecycle(initialValue = emptyList())
-    val enabledApps = monitored.filter { it.enabled }
-    val scope = rememberCoroutineScope()
+private fun SimulateContent(
+    state: SimulateUiState,
+    onRun: (MonitoredApp, String, String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val enabledApps = state.enabledApps
     var simPackage by remember { mutableStateOf<String?>(null) }
     var simTitle by remember { mutableStateOf("") }
     var simText by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<SimulationResult?>(null) }
+    val busy = state.busy
+    val result = state.result
     val simApp: MonitoredApp? = enabledApps.firstOrNull { it.packageName == simPackage }
 
     SubPageScaffold(title = stringResource(R.string.settings_simulate), onBack = onBack) { padding ->
@@ -100,11 +105,7 @@ fun SimulateScreen(vm: AppViewModel = hiltViewModel(), onBack: () -> Unit) {
                 enabled = simApp != null && simText.isNotBlank() && !busy,
                 onClick = {
                     val app = simApp ?: return@Button
-                    busy = true
-                    scope.launch {
-                        result = vm.simulate(app, simTitle, simText)
-                        busy = false
-                    }
+                    onRun(app, simTitle, simText)
                 },
             ) { Text(stringResource(if (busy) R.string.simulate_running else R.string.simulate_run)) }
 

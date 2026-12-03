@@ -19,6 +19,9 @@ import javax.inject.Singleton
 class DeviceStatus @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
+    /** True when the app may post notifications. */
+    fun notificationsEnabled(): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
     /** True when the system has granted this app access to notifications. */
     fun listenerEnabled(): Boolean =
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)

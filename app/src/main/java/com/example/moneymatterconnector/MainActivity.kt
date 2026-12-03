@@ -39,9 +39,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.toRoute
+import androidx.navigation.NavDestination.Companion.hasRoute
 import com.example.moneymatterconnector.capture.KeepAliveService
-import com.example.moneymatterconnector.ui.AppViewModel
+import com.example.moneymatterconnector.ui.MainViewModel
 import com.example.moneymatterconnector.ui.apps.AppsScreen
 import com.example.moneymatterconnector.ui.components.LocalSnackbarHostState
 import com.example.moneymatterconnector.ui.home.HomeScreen
@@ -93,14 +93,14 @@ class MainActivity : ComponentActivity() {
  * Pages opened from a tab are full screen, so the bar is hidden there.
  */
 @Composable
-fun MoneymatterConnectorApp(vm: AppViewModel = hiltViewModel()) {
+fun MoneymatterConnectorApp(vm: MainViewModel = hiltViewModel()) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val destination = entry?.destination
     val currentTab = TopLevelDestination.entries.firstOrNull { tab ->
-        destination?.hierarchy?.any { it.route == tab.route.qualifiedName } == true
+        destination?.hierarchy?.any { it.hasRoute(tab.route) } == true
     }
-    val pendingCount by vm.pending.collectAsStateWithLifecycle(initialValue = emptyList())
+    val pendingCount by vm.pendingCount.collectAsStateWithLifecycle()
     // One host for the whole app, so a swipe's Undo snackbar survives moving between tabs.
     val snackbarHost = remember { SnackbarHostState() }
 
@@ -112,8 +112,8 @@ fun MoneymatterConnectorApp(vm: AppViewModel = hiltViewModel()) {
                         selected = tab == currentTab,
                         onClick = { nav.openTopLevel(tab) },
                         icon = {
-                            if (tab == TopLevelDestination.INBOX && pendingCount.isNotEmpty()) {
-                                BadgedBox(badge = { Badge { Text(pendingCount.size.toString()) } }) {
+                            if (tab == TopLevelDestination.INBOX && pendingCount > 0) {
+                                BadgedBox(badge = { Badge { Text(pendingCount.toString()) } }) {
                                     Icon(tab.icon, contentDescription = null)
                                 }
                             } else {
@@ -149,11 +149,8 @@ fun MoneymatterConnectorApp(vm: AppViewModel = hiltViewModel()) {
                         onOpenSimulate = { nav.navigate(SimulateRoute) },
                     )
                 }
-                composable<RuleEditorRoute> { backStack ->
-                    RuleEditorScreen(
-                        ruleId = backStack.toRoute<RuleEditorRoute>().ruleId,
-                        onBack = { nav.popBackStack() },
-                    )
+                composable<RuleEditorRoute> {
+                    RuleEditorScreen(onBack = { nav.popBackStack() })
                 }
                 composable<SettingsServerRoute> { ServerSettingsScreen(onBack = { nav.popBackStack() }) }
                 composable<SettingsClaudeRoute> { ClaudeSettingsScreen(onBack = { nav.popBackStack() }) }

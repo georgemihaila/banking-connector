@@ -1,7 +1,5 @@
 package com.example.moneymatterconnector.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,22 +18,16 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationManagerCompat
 import com.example.moneymatterconnector.R
-import com.example.moneymatterconnector.ui.components.rememberResumeKey
 import com.example.moneymatterconnector.ui.theme.extendedColors
 
-private class PermissionState(
+/** Which permissions the app has. Read from the system each time the app comes back to the foreground. */
+data class PermissionState(
     val listener: Boolean,
     val notifications: Boolean,
     val battery: Boolean,
@@ -49,31 +41,18 @@ private class PermissionIssue(
 )
 
 /**
- * Warns about permissions the app still needs. Shows nothing when all are granted. The status is re-read
- * every time the app comes back to the foreground.
+ * Warns about permissions the app still needs. Shows nothing when all are granted. The buttons only report
+ * what was tapped; the screen that shows the card opens the settings or asks for the permission.
  */
 @Composable
-fun PermissionsCard(vm: AppViewModel) {
-    val context = LocalContext.current
-    val resume = rememberResumeKey()
-    var refresh by remember { mutableIntStateOf(0) }
-
-    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        refresh++
-    }
-    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        refresh++
-    }
-
-    val state = remember(resume, refresh) {
-        PermissionState(
-            listener = vm.listenerEnabled(),
-            notifications = NotificationManagerCompat.from(context).areNotificationsEnabled(),
-            battery = vm.batteryUnrestricted(),
-            location = vm.locationAllowed(),
-        )
-    }
-
+fun PermissionsCard(
+    state: PermissionState,
+    onOpenListenerSettings: () -> Unit,
+    onRequestNotifications: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
+    onRequestLocation: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+) {
     val issues = buildList {
         if (!state.listener) {
             add(
@@ -81,7 +60,7 @@ fun PermissionsCard(vm: AppViewModel) {
                     title = stringResource(R.string.perm_listener_title),
                     why = stringResource(R.string.perm_listener_why),
                     actions = {
-                        OutlinedButton(onClick = { context.startActivity(vm.listenerSettingsIntent()) }) {
+                        OutlinedButton(onClick = onOpenListenerSettings) {
                             Text(stringResource(R.string.action_open_access_settings))
                         }
                     },
@@ -94,10 +73,10 @@ fun PermissionsCard(vm: AppViewModel) {
                     title = stringResource(R.string.perm_notifications_title),
                     why = stringResource(R.string.perm_notifications_why),
                     actions = {
-                        OutlinedButton(onClick = { notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS) }) {
+                        OutlinedButton(onClick = onRequestNotifications) {
                             Text(stringResource(R.string.action_allow))
                         }
-                        TextButton(onClick = { context.startActivity(appDetailsIntent(context)) }) {
+                        TextButton(onClick = onOpenAppSettings) {
                             Text(stringResource(R.string.action_app_settings))
                         }
                     },
@@ -110,7 +89,7 @@ fun PermissionsCard(vm: AppViewModel) {
                     title = stringResource(R.string.perm_battery_title),
                     why = stringResource(R.string.perm_battery_why),
                     actions = {
-                        OutlinedButton(onClick = { context.startActivity(vm.batteryIntent()) }) {
+                        OutlinedButton(onClick = onOpenBatterySettings) {
                             Text(stringResource(R.string.action_allow_battery))
                         }
                     },
@@ -123,12 +102,10 @@ fun PermissionsCard(vm: AppViewModel) {
                     title = stringResource(R.string.perm_location_title),
                     why = stringResource(R.string.perm_location_why),
                     actions = {
-                        OutlinedButton(onClick = {
-                            locationLauncher.launch(android.Manifest.permission.ACCESS_FINE_LOCATION)
-                        }) {
+                        OutlinedButton(onClick = onRequestLocation) {
                             Text(stringResource(R.string.action_allow_location))
                         }
-                        TextButton(onClick = { context.startActivity(appDetailsIntent(context)) }) {
+                        TextButton(onClick = onOpenAppSettings) {
                             Text(stringResource(R.string.action_app_settings))
                         }
                     },
@@ -170,8 +147,8 @@ fun PermissionsCard(vm: AppViewModel) {
 }
 
 
-
-private fun appDetailsIntent(context: android.content.Context): android.content.Intent =
+/** The app's own page in system settings. */
+fun appDetailsIntent(context: android.content.Context): android.content.Intent =
     android.content.Intent(
         android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
         android.net.Uri.fromParts("package", context.packageName, null),

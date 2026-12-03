@@ -45,7 +45,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.ParseRule
 import com.example.moneymatterconnector.data.RuleSource
-import com.example.moneymatterconnector.ui.AppViewModel
 import com.example.moneymatterconnector.ui.components.AppIcon
 import com.example.moneymatterconnector.ui.components.EmptyState
 import com.example.moneymatterconnector.ui.components.StatusPill
@@ -62,13 +61,32 @@ import com.example.moneymatterconnector.ui.components.txTypeLabel
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun RulesScreen(
-    vm: AppViewModel = hiltViewModel(),
+    vm: RulesViewModel = hiltViewModel(),
     onNewRule: () -> Unit,
     onEditRule: (Long) -> Unit,
 ) {
-    val rules by vm.rules.collectAsStateWithLifecycle(initialValue = emptyList())
-    val monitoredApps by vm.apps.collectAsStateWithLifecycle(initialValue = emptyList())
-    val labels = monitoredApps.associate { it.packageName to it.label }
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    RulesContent(
+        state = state,
+        onNewRule = onNewRule,
+        onEditRule = onEditRule,
+        onToggle = vm::setEnabled,
+        onDelete = vm::delete,
+    )
+}
+
+/** The stateless Rules list. Delete asks for confirmation here before reporting it through [onDelete]. */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun RulesContent(
+    state: RulesUiState,
+    onNewRule: () -> Unit,
+    onEditRule: (Long) -> Unit,
+    onToggle: (ParseRule, Boolean) -> Unit,
+    onDelete: (ParseRule) -> Unit,
+) {
+    val rules = state.rules
+    val labels = state.appLabels
     val listState = rememberLazyListState()
     // The extended button shrinks to an icon once the list has scrolled.
     val expandButton by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
@@ -81,7 +99,7 @@ fun RulesScreen(
             text = { Text(stringResource(R.string.rules_delete_body)) },
             confirmButton = {
                 TextButton(onClick = {
-                    vm.deleteRule(rule)
+                    onDelete(rule)
                     pendingDelete = null
                 }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
@@ -124,8 +142,8 @@ fun RulesScreen(
             items(rules, key = { it.id }) { rule ->
                 RuleRow(
                     rule = rule,
-                    appLabel = labels[rule.packageName] ?: vm.installedLabel(rule.packageName),
-                    onToggle = { vm.setRuleEnabled(rule, it) },
+                    appLabel = labels[rule.packageName] ?: rule.packageName,
+                    onToggle = { onToggle(rule, it) },
                     onOpen = { onEditRule(rule.id) },
                     onDelete = { pendingDelete = rule },
                     modifier = Modifier.animateItem(),

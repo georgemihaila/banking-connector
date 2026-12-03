@@ -32,8 +32,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,8 +50,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.ReviewMode
-import com.example.moneymatterconnector.net.Account
-import com.example.moneymatterconnector.ui.AppViewModel
 import com.example.moneymatterconnector.ui.components.SectionTitle
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
 import com.example.moneymatterconnector.ui.components.listContentPadding
@@ -61,63 +59,66 @@ import com.example.moneymatterconnector.ui.components.rowColors
 
 private enum class SettingsDialog { DEFAULT_ACCOUNT, REVIEW_MODE, CURRENCY, DEDUP }
 
-/** Settings values, read from storage. Re-read when a setting changes or the screen comes back. */
-private class SettingsSnapshot(
-    val serverUrl: String,
-    val accounts: List<Account>,
-    val defaultAccountId: String?,
-    val hasClaude: Boolean,
-    val claudeModel: String,
-    val reviewMode: ReviewMode,
-    val currency: String,
-    val dedupMinutes: Int,
-)
-
 /**
  * The settings list. Grouped rows show the current value under each title. Server and Claude open their own
  * pages; the small choices (default account, review mode, currency, duplicate window) open a dialog.
  */
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    vm: AppViewModel = hiltViewModel(),
+    vm: SettingsViewModel = hiltViewModel(),
     onOpenServer: () -> Unit,
     onOpenClaude: () -> Unit,
     onOpenSimulate: () -> Unit,
 ) {
-    val s by vm.settings.collectAsStateWithLifecycle()
+    val state by vm.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resume = rememberResumeKey()
-    var version by remember { mutableIntStateOf(0) }
-    val snap = remember(resume, version) {
-        SettingsSnapshot(
-            serverUrl = s.serverUrl,
-            accounts = s.accounts,
-            defaultAccountId = s.defaultAccountId,
-            hasClaude = s.hasClaude,
-            claudeModel = s.claudeModel,
-            reviewMode = s.reviewMode,
-            currency = s.defaultCurrency,
-            dedupMinutes = s.dedupMinutes,
-        )
-    }
-    val listening = remember(resume) { vm.listenerEnabled() }
-    val batteryOk = remember(resume) { vm.batteryUnrestricted() }
+    LaunchedEffect(resume) { vm.onResume() }
     val appVersion = remember(context) { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
-    var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
 
-    val defaultAccountName = snap.accounts.firstOrNull { it.id == snap.defaultAccountId }?.name
+    SettingsContent(
+        state = state,
+        appVersion = appVersion,
+        onOpenServer = onOpenServer,
+        onOpenClaude = onOpenClaude,
+        onOpenSimulate = onOpenSimulate,
+        onSetDefaultAccount = vm::setDefaultAccount,
+        onSetReviewMode = vm::setReviewMode,
+        onSetCurrency = vm::setDefaultCurrency,
+        onSetDedupMinutes = vm::setDedupMinutes,
+        onOpenListenerSettings = { context.startActivity(vm.listenerSettingsIntent()) },
+        onOpenBatterySettings = { context.startActivity(vm.batteryIntent()) },
+    )
+}
+
+/** The stateless settings list. Small choices open a dialog here; the values are changed through the callbacks. */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsContent(
+    state: SettingsUiState,
+    appVersion: String,
+    onOpenServer: () -> Unit,
+    onOpenClaude: () -> Unit,
+    onOpenSimulate: () -> Unit,
+    onSetDefaultAccount: (String?) -> Unit,
+    onSetReviewMode: (ReviewMode) -> Unit,
+    onSetCurrency: (String) -> Unit,
+    onSetDedupMinutes: (Int) -> Unit,
+    onOpenListenerSettings: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
+) {
+    var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
+    val defaultAccountName = state.accounts.firstOrNull { it.id == state.defaultAccountId }?.name
     val notSet = stringResource(R.string.not_set)
 
     when (dialog) {
         SettingsDialog.DEFAULT_ACCOUNT -> ChoiceDialog(
             title = stringResource(R.string.settings_dialog_default_account),
             // An account with no name would show as an empty row, so fall back to its id.
-            options = snap.accounts.map { it.id as String? to it.name.ifBlank { it.id } },
-            selected = snap.defaultAccountId,
+            options = state.accounts.map { it.id as String? to it.name.ifBlank { it.id } },
+            selected = state.defaultAccountId,
             onSelect = {
-                vm.setDefaultAccount(it)
-                version++
+                onSetDefaultAccount(it)
                 dialog = null
             },
             onDismiss = { dialog = null },
@@ -125,10 +126,9 @@ fun SettingsScreen(
         SettingsDialog.REVIEW_MODE -> ChoiceDialog(
             title = stringResource(R.string.settings_dialog_review),
             options = ReviewMode.entries.map { it to reviewModeLabel(it) },
-            selected = snap.reviewMode,
+            selected = state.reviewMode,
             onSelect = {
-                vm.setReviewMode(it)
-                version++
+                onSetReviewMode(it)
                 dialog = null
             },
             onDismiss = { dialog = null },
@@ -136,11 +136,10 @@ fun SettingsScreen(
         SettingsDialog.CURRENCY -> TextInputDialog(
             title = stringResource(R.string.settings_dialog_currency),
             label = stringResource(R.string.settings_currency),
-            initial = snap.currency,
+            initial = state.currency,
             keyboardType = KeyboardType.Ascii,
             onConfirm = {
-                if (it.isNotBlank()) vm.setDefaultCurrency(it)
-                version++
+                if (it.isNotBlank()) onSetCurrency(it)
                 dialog = null
             },
             onDismiss = { dialog = null },
@@ -148,11 +147,10 @@ fun SettingsScreen(
         SettingsDialog.DEDUP -> TextInputDialog(
             title = stringResource(R.string.settings_dialog_dedup),
             label = stringResource(R.string.settings_dedup_label),
-            initial = snap.dedupMinutes.toString(),
+            initial = state.dedupMinutes.toString(),
             keyboardType = KeyboardType.Number,
             onConfirm = {
-                vm.setDedupMinutes(it.filter(Char::isDigit).toIntOrNull() ?: 5)
-                version++
+                onSetDedupMinutes(it.filter(Char::isDigit).toIntOrNull() ?: 5)
                 dialog = null
             },
             onDismiss = { dialog = null },
@@ -171,9 +169,9 @@ fun SettingsScreen(
                     icon = Icons.Filled.Dns,
                     title = stringResource(R.string.settings_server),
                     supporting = when {
-                        snap.serverUrl.isBlank() -> notSet
-                        snap.accounts.isNotEmpty() -> stringResource(R.string.settings_server_connected, snap.serverUrl)
-                        else -> snap.serverUrl
+                        state.serverUrl.isBlank() -> notSet
+                        state.accounts.isNotEmpty() -> stringResource(R.string.settings_server_connected, state.serverUrl)
+                        else -> state.serverUrl
                     },
                     onClick = onOpenServer,
                 )
@@ -182,9 +180,9 @@ fun SettingsScreen(
                 SettingsRow(
                     icon = Icons.Filled.AccountBalanceWallet,
                     title = stringResource(R.string.settings_default_account),
-                    supporting = if (snap.accounts.isEmpty()) stringResource(R.string.settings_load_accounts_first)
+                    supporting = if (state.accounts.isEmpty()) stringResource(R.string.settings_load_accounts_first)
                     else defaultAccountName ?: notSet,
-                    onClick = if (snap.accounts.isEmpty()) null else ({ dialog = SettingsDialog.DEFAULT_ACCOUNT }),
+                    onClick = if (state.accounts.isEmpty()) null else ({ dialog = SettingsDialog.DEFAULT_ACCOUNT }),
                 )
             }
 
@@ -193,7 +191,7 @@ fun SettingsScreen(
                 SettingsRow(
                     icon = Icons.Filled.Key,
                     title = stringResource(R.string.settings_claude),
-                    supporting = if (snap.hasClaude) stringResource(R.string.settings_claude_key_set, snap.claudeModel) else notSet,
+                    supporting = if (state.hasClaude) stringResource(R.string.settings_claude_key_set, state.claudeModel) else notSet,
                     onClick = onOpenClaude,
                 )
             }
@@ -201,7 +199,7 @@ fun SettingsScreen(
                 SettingsRow(
                     icon = Icons.Filled.FactCheck,
                     title = stringResource(R.string.settings_review_mode),
-                    supporting = reviewModeLabel(snap.reviewMode),
+                    supporting = reviewModeLabel(state.reviewMode),
                     onClick = { dialog = SettingsDialog.REVIEW_MODE },
                 )
             }
@@ -211,7 +209,7 @@ fun SettingsScreen(
                 SettingsRow(
                     icon = Icons.Filled.AttachMoney,
                     title = stringResource(R.string.settings_currency),
-                    supporting = snap.currency,
+                    supporting = state.currency,
                     onClick = { dialog = SettingsDialog.CURRENCY },
                 )
             }
@@ -219,7 +217,7 @@ fun SettingsScreen(
                 SettingsRow(
                     icon = Icons.Filled.ContentCopy,
                     title = stringResource(R.string.settings_duplicate_window),
-                    supporting = stringResource(R.string.settings_duplicate_minutes, snap.dedupMinutes),
+                    supporting = stringResource(R.string.settings_duplicate_minutes, state.dedupMinutes),
                     onClick = { dialog = SettingsDialog.DEDUP },
                 )
             }
@@ -230,9 +228,9 @@ fun SettingsScreen(
                     icon = Icons.Filled.Notifications,
                     title = stringResource(R.string.settings_notification_access),
                     supporting = stringResource(
-                        if (listening) R.string.settings_allowed else R.string.settings_not_allowed,
+                        if (state.listening) R.string.settings_allowed else R.string.settings_not_allowed,
                     ),
-                    onClick = { context.startActivity(vm.listenerSettingsIntent()) },
+                    onClick = onOpenListenerSettings,
                 )
             }
             item {
@@ -240,9 +238,9 @@ fun SettingsScreen(
                     icon = Icons.Filled.BatterySaver,
                     title = stringResource(R.string.settings_battery),
                     supporting = stringResource(
-                        if (batteryOk) R.string.settings_battery_unrestricted else R.string.settings_battery_restricted,
+                        if (state.batteryOk) R.string.settings_battery_unrestricted else R.string.settings_battery_restricted,
                     ),
-                    onClick = { context.startActivity(vm.batteryIntent()) },
+                    onClick = onOpenBatterySettings,
                 )
             }
 

@@ -53,7 +53,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxType
-import com.example.moneymatterconnector.ui.AppViewModel
 import com.example.moneymatterconnector.ui.components.AmountText
 import com.example.moneymatterconnector.ui.components.AppIcon
 import com.example.moneymatterconnector.ui.components.DayHeader
@@ -74,29 +73,40 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun InboxScreen(vm: AppViewModel = hiltViewModel()) {
-    val pending by vm.pending.collectAsStateWithLifecycle(initialValue = emptyList())
-    val queue by vm.queueCount.collectAsStateWithLifecycle(initialValue = 0)
-    val outbox by vm.outbox.collectAsStateWithLifecycle(initialValue = emptyList())
-    val sent by vm.sent.collectAsStateWithLifecycle(initialValue = emptyList())
-    val transactions by vm.transactions.collectAsStateWithLifecycle(initialValue = emptyList())
-    val recent by vm.recent.collectAsStateWithLifecycle(initialValue = emptyList())
-    val rules by vm.rules.collectAsStateWithLifecycle(initialValue = emptyList())
-    val hidden by vm.hiddenIds.collectAsStateWithLifecycle(initialValue = emptySet())
-    val settings by vm.settings.collectAsStateWithLifecycle()
-    val categories = settings.categories
-    val txById = remember(transactions) { transactions.associateBy { it.id } }
+fun InboxScreen(vm: InboxViewModel = hiltViewModel()) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    InboxContent(
+        state = state,
+        onApprove = vm::onApprove,
+        onReject = vm::onReject,
+        onRetryQueue = vm::onRetryQueue,
+        onSwipe = vm::onSwipe,
+        onUndo = vm::onUndo,
+    )
+}
+
+/** The stateless Inbox: its lists come from [state]; decisions are reported through the callbacks. */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun InboxContent(
+    state: InboxUiState,
+    onApprove: (TransactionRecord) -> Unit,
+    onReject: (TransactionRecord) -> Unit,
+    onRetryQueue: () -> Unit,
+    onSwipe: (TransactionRecord, Boolean) -> Unit,
+    onUndo: (Long) -> Unit,
+) {
+    val queue = state.queuedCount
+    val outbox = state.outbox
+    val sent = state.sent
+    val txById = state.transactionsById
+    val categories = state.categories
     val snackbar = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
-    // Swiped-away items stay hidden until their undo window ends.
-    val visiblePending = pending.filter { it.id !in hidden }
-
-    // The app icon comes from the notification that made the transaction, or from its rule.
-    fun packageFor(tx: TransactionRecord): String? =
-        recent.firstOrNull { it.transactionId == tx.id }?.packageName
-            ?: tx.ruleId?.let { id -> rules.firstOrNull { it.id == id }?.packageName }
+    // Swiped-away items are hidden by the ViewModel until their undo window ends.
+    val visiblePending = state.pending
 
     val approvedMessage = stringResource(R.string.inbox_approved)
     val rejectedMessage = stringResource(R.string.inbox_rejected)
@@ -104,14 +114,14 @@ fun InboxScreen(vm: AppViewModel = hiltViewModel()) {
 
     /** Shows the Undo snackbar for a swipe. Taking Undo brings the transaction back; otherwise it is committed. */
     fun decideBySwipe(tx: TransactionRecord, approve: Boolean) {
-        vm.decideWithUndo(tx, approve)
+        onSwipe(tx, approve)
         scope.launch {
             val result = snackbar.showSnackbar(
                 message = if (approve) approvedMessage else rejectedMessage,
                 actionLabel = undoLabel,
                 duration = SnackbarDuration.Short,
             )
-            if (result == SnackbarResult.ActionPerformed) vm.undoDecision(tx.id)
+            if (result == SnackbarResult.ActionPerformed) onUndo(tx.id)
         }
     }
 
@@ -153,10 +163,10 @@ fun InboxScreen(vm: AppViewModel = hiltViewModel()) {
                     items(visiblePending, key = { it.id }) { tx ->
                         SwipeableTransactionCard(
                             tx = tx,
-                            packageName = packageFor(tx),
+                            packageName = state.appPackageByTx[tx.id],
                             categoryName = tx.categoryId?.let { categoryPath(categories, it) },
-                            onApprove = { vm.approve(tx) },
-                            onReject = { vm.reject(tx) },
+                            onApprove = { onApprove(tx) },
+                            onReject = { onReject(tx) },
                             onSwipe = { approve -> decideBySwipe(tx, approve) },
                             modifier = Modifier.animateItem(),
                         )
@@ -176,7 +186,7 @@ fun InboxScreen(vm: AppViewModel = hiltViewModel()) {
                                 modifier = Modifier.weight(1f),
                             )
                             if (queue > 0) {
-                                TextButton(onClick = { vm.retryQueue() }) { Text(stringResource(R.string.action_retry_now)) }
+                                TextButton(onClick = onRetryQueue) { Text(stringResource(R.string.action_retry_now)) }
                             }
                         }
                     }

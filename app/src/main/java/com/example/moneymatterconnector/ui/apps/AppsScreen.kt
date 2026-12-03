@@ -28,7 +28,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +45,6 @@ import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.MonitoredApp
 import com.example.moneymatterconnector.data.repository.InstalledApp
 import com.example.moneymatterconnector.net.Account
-import com.example.moneymatterconnector.ui.AppViewModel
 import com.example.moneymatterconnector.ui.components.AppIcon
 import com.example.moneymatterconnector.ui.components.SectionTitle
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
@@ -59,22 +57,38 @@ import com.example.moneymatterconnector.ui.components.rowColors
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun AppsScreen(vm: AppViewModel = hiltViewModel()) {
-    val monitored by vm.apps.collectAsStateWithLifecycle(initialValue = emptyList())
-    var installed by remember { mutableStateOf<List<InstalledApp>?>(null) } // null while loading
+fun AppsScreen(vm: AppsViewModel = hiltViewModel()) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    AppsContent(
+        state = state,
+        onSetEnabled = vm::setEnabled,
+        onSetAccount = vm::setAccount,
+    )
+}
+
+/**
+ * The stateless Apps page. Monitored apps are listed first; the rest of the installed apps
+ * sit under "Add apps", collapsed until you ask for them.
+ */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun AppsContent(
+    state: AppsUiState,
+    onSetEnabled: (InstalledApp, Boolean) -> Unit,
+    onSetAccount: (InstalledApp, String?) -> Unit,
+) {
     var query by rememberSaveable { mutableStateOf("") }
     var showAll by rememberSaveable { mutableStateOf(false) }
     var accountFor by remember { mutableStateOf<MonitoredApp?>(null) }
 
-    LaunchedEffect(Unit) { installed = vm.installedApps() }
-
+    val monitored = state.monitored
+    val installed = state.installed
     val selectedPkgs = monitored.filter { it.enabled }.map { it.packageName }.toSet()
     val selected = monitored
         .filter { it.enabled && it.label.contains(query, ignoreCase = true) }
         .sortedBy { it.label.lowercase() }
-    val settings by vm.settings.collectAsStateWithLifecycle()
-    val accounts = settings.accounts
-    val defaultAccountId = settings.defaultAccountId
+    val accounts = state.accounts
+    val defaultAccountId = state.defaultAccountId
     val available = installed.orEmpty()
         .filter { it.packageName !in selectedPkgs }
         .filter { it.label.contains(query, ignoreCase = true) }
@@ -87,7 +101,7 @@ fun AppsScreen(vm: AppViewModel = hiltViewModel()) {
             selectedId = app.accountId,
             defaultId = defaultAccountId,
             onSelect = { accountId ->
-                vm.setAppAccount(InstalledApp(app.packageName, app.label), accountId)
+                onSetAccount(InstalledApp(app.packageName, app.label), accountId)
                 accountFor = null
             },
             onDismiss = { accountFor = null },
@@ -133,7 +147,7 @@ fun AppsScreen(vm: AppViewModel = hiltViewModel()) {
                         accountName = if (m.accountId == null) null else accounts.firstOrNull { it.id == m.accountId }?.name,
                         defaultName = accounts.firstOrNull { it.id == defaultAccountId }?.name,
                         hasAccounts = accounts.isNotEmpty(),
-                        onToggle = { vm.setAppEnabled(InstalledApp(m.packageName, m.label), false) },
+                        onToggle = { onSetEnabled(InstalledApp(m.packageName, m.label), false) },
                         onOpenAccount = { accountFor = m },
                         modifier = Modifier.animateItem(),
                     )
@@ -162,7 +176,7 @@ fun AppsScreen(vm: AppViewModel = hiltViewModel()) {
                 items(available, key = { "avail-${it.packageName}" }) { app ->
                     AvailableAppRow(
                         app = app,
-                        onToggle = { vm.setAppEnabled(app, true) },
+                        onToggle = { onSetEnabled(app, true) },
                         modifier = Modifier.animateItem(),
                     )
                 }

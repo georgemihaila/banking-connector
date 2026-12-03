@@ -30,7 +30,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,7 +43,7 @@ import com.example.moneymatterconnector.data.ParseRule
 import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.domain.RuleEngine
 import com.example.moneymatterconnector.pipeline.RulePreview
-import com.example.moneymatterconnector.ui.AppViewModel
+import com.example.moneymatterconnector.pipeline.RuleRequest
 import com.example.moneymatterconnector.ui.components.CategoryPickerSheet
 import com.example.moneymatterconnector.ui.components.EmptyState
 import com.example.moneymatterconnector.ui.components.PickerField
@@ -52,53 +51,49 @@ import com.example.moneymatterconnector.ui.components.SubPageScaffold
 import com.example.moneymatterconnector.ui.components.categoryPath
 import com.example.moneymatterconnector.ui.components.txTypeLabel
 import com.example.moneymatterconnector.ui.theme.extendedColors
-import kotlinx.coroutines.launch
 
 /**
- * Full-screen rule page. With no [ruleId] it is the add flow: describe an example notification, ask Claude,
- * then review the regex it proposes before saving. With a [ruleId] it edits that rule.
+ * Full-screen rule page. With no rule id it is the add flow: describe an example notification, ask Claude,
+ * then review the regex it proposes before saving. With a rule id it edits that rule.
  */
 @Composable
-fun RuleEditorScreen(
-    ruleId: Long?,
-    vm: AppViewModel = hiltViewModel(),
-    onBack: () -> Unit,
-) {
-    if (ruleId == null) {
-        AddRuleScreen(vm = vm, onBack = onBack)
-        return
-    }
-    val rules by vm.rules.collectAsStateWithLifecycle(initialValue = emptyList())
-    val monitored by vm.apps.collectAsStateWithLifecycle(initialValue = emptyList())
-    val rule = rules.firstOrNull { it.id == ruleId }
+fun RuleEditorScreen(vm: RuleEditorViewModel = hiltViewModel(), onBack: () -> Unit) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.saved.collect { onBack() } }
 
-    if (rule != null) {
-        val appLabel = monitored.firstOrNull { it.packageName == rule.packageName }?.label
-            ?: vm.installedLabel(rule.packageName)
-        EditRuleScreen(vm = vm, rule = rule, appLabel = appLabel, onBack = onBack)
-    } else {
-        SubPageScaffold(title = stringResource(R.string.rule_edit_title), onBack = onBack) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                // The rule list loads asynchronously; show a spinner until it has arrived.
-                if (rules.isEmpty()) {
-                    CircularProgressIndicator()
-                } else {
-                    EmptyState(
-                        icon = Icons.AutoMirrored.Filled.Rule,
-                        title = stringResource(R.string.rule_not_found),
-                    )
-                }
-            }
+    when (val s = state) {
+        RuleEditorUiState.Loading -> MissingRule(onBack) { CircularProgressIndicator() }
+        RuleEditorUiState.NotFound -> MissingRule(onBack) {
+            EmptyState(
+                icon = Icons.AutoMirrored.Filled.Rule,
+                title = stringResource(R.string.rule_not_found),
+            )
         }
+        is RuleEditorUiState.Editing -> EditRuleScreen(state = s, onSave = vm::updateRule, onBack = onBack)
+        is RuleEditorUiState.Adding -> AddRuleScreen(
+            state = s,
+            onSuggest = vm::suggest,
+            onClearPreview = vm::clearPreview,
+            onSave = vm::saveProposal,
+            onBack = onBack,
+        )
+    }
+}
+
+/** A page for a rule that is still loading or no longer exists. */
+@Composable
+private fun MissingRule(onBack: () -> Unit, content: @Composable () -> Unit) {
+    SubPageScaffold(title = stringResource(R.string.rule_edit_title), onBack = onBack) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { content() }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EditRuleScreen(vm: AppViewModel, rule: ParseRule, appLabel: String, onBack: () -> Unit) {
-    val settings by vm.settings.collectAsStateWithLifecycle()
-    val categories = settings.categories
-    val accounts = settings.accounts
+private fun EditRuleScreen(state: RuleEditorUiState.Editing, onSave: (ParseRule) -> Unit, onBack: () -> Unit) {
+    val rule = state.rule
+    val categories = state.categories
+    val accounts = state.accounts
 
     var pattern by remember(rule.id) { mutableStateOf(rule.pattern) }
     var type by remember(rule.id) { mutableStateOf(rule.type) }
@@ -111,27 +106,12 @@ private fun EditRuleScreen(vm: AppViewModel, rule: ParseRule, appLabel: String, 
 
     val patternValid = RuleEngine.isValid(pattern)
     val needsAmount = type != TxType.IGNORE
-    val hasAmountGroup = pattern.contains("(?<amount>")
-    val canSave = pattern.isNotBlank() && patternValid && (!needsAmount || hasAmountGroup) &&
-        (type != TxType.TRANSFER || transferAccountId != null)
+    val canSave = canSaveRule(pattern, type, transferAccountId)
+    val sampleMessage = checkSample(pattern, type, sample)?.describe()
 
     val accountOptions: List<Pair<String?, String>> =
         listOf(null to stringResource(R.string.rule_account_default)) + accounts.map { it.id to it.name }
     val destinationOptions: List<Pair<String?, String>> = accounts.map { it.id to it.name }
-
-    val sampleMessage: Pair<String, Boolean>? = when {
-        sample.isBlank() -> null
-        !patternValid -> stringResource(R.string.rule_invalid_regex) to false
-        else -> {
-            val groups = RuleEngine.match(pattern, sample)
-            when {
-                groups == null -> stringResource(R.string.rule_no_match) to false
-                needsAmount && groups["amount"] == null -> stringResource(R.string.rule_no_amount) to false
-                needsAmount -> stringResource(R.string.rule_amount_found, groups["amount"].orEmpty()) to true
-                else -> stringResource(R.string.rule_matches_ignored) to true
-            }
-        }
-    }
 
     if (showCategory) {
         CategoryPickerSheet(
@@ -152,7 +132,7 @@ private fun EditRuleScreen(vm: AppViewModel, rule: ParseRule, appLabel: String, 
             TextButton(
                 enabled = canSave,
                 onClick = {
-                    vm.updateRule(
+                    onSave(
                         rule.copy(
                             pattern = pattern,
                             type = type,
@@ -160,9 +140,8 @@ private fun EditRuleScreen(vm: AppViewModel, rule: ParseRule, appLabel: String, 
                             accountId = accountId,
                             trusted = trusted,
                             transferAccountId = transferAccountId,
-                        )
+                        ),
                     )
-                    onBack()
                 },
             ) { Text(stringResource(R.string.action_save)) }
         },
@@ -176,7 +155,7 @@ private fun EditRuleScreen(vm: AppViewModel, rule: ParseRule, appLabel: String, 
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                stringResource(R.string.rule_app_label, appLabel),
+                stringResource(R.string.rule_app_label, state.appLabel),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -190,7 +169,7 @@ private fun EditRuleScreen(vm: AppViewModel, rule: ParseRule, appLabel: String, 
                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (needsAmount && !hasAmountGroup) {
+            if (needsAmount && !hasAmountGroup(pattern)) {
                 Text(
                     stringResource(R.string.rule_add_amount_group),
                     style = MaterialTheme.typography.bodySmall,
@@ -254,16 +233,29 @@ private fun EditRuleScreen(vm: AppViewModel, rule: ParseRule, appLabel: String, 
     }
 }
 
+/** The message for a sample check, and whether it counts as a success. */
+@Composable
+private fun SampleCheck.describe(): Pair<String, Boolean> = when (this) {
+    SampleCheck.InvalidPattern -> stringResource(R.string.rule_invalid_regex) to false
+    SampleCheck.NoMatch -> stringResource(R.string.rule_no_match) to false
+    SampleCheck.NoAmount -> stringResource(R.string.rule_no_amount) to false
+    is SampleCheck.AmountFound -> stringResource(R.string.rule_amount_found, amount) to true
+    SampleCheck.MatchesIgnored -> stringResource(R.string.rule_matches_ignored) to true
+}
+
 /** Add flow, step 1 (describe an example) and step 2 (review the regex Claude proposed). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddRuleScreen(vm: AppViewModel, onBack: () -> Unit) {
-    val monitored by vm.apps.collectAsStateWithLifecycle(initialValue = emptyList())
-    val enabledApps = monitored.filter { it.enabled }
-    val settings by vm.settings.collectAsStateWithLifecycle()
-    val accounts = settings.accounts
-    val categories = settings.categories
-    val scope = rememberCoroutineScope()
+private fun AddRuleScreen(
+    state: RuleEditorUiState.Adding,
+    onSuggest: (RuleRequest) -> Unit,
+    onClearPreview: () -> Unit,
+    onSave: (RulePreview) -> Unit,
+    onBack: () -> Unit,
+) {
+    val enabledApps = state.apps
+    val accounts = state.accounts
+    val categories = state.categories
 
     var packageName by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
@@ -272,8 +264,6 @@ private fun AddRuleScreen(vm: AppViewModel, onBack: () -> Unit) {
     var accountId by remember { mutableStateOf<String?>(null) }
     var transferAccountId by remember { mutableStateOf<String?>(null) }
     var instructions by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var preview by remember { mutableStateOf<RulePreview?>(null) }
     var showCategory by remember { mutableStateOf(false) }
 
     // Preselect the first enabled app once the list has loaded.
@@ -286,10 +276,10 @@ private fun AddRuleScreen(vm: AppViewModel, onBack: () -> Unit) {
     val accountOptions: List<Pair<String?, String>> =
         listOf(null to stringResource(R.string.rule_account_default)) + accounts.map { it.id to it.name }
     val destinationOptions: List<Pair<String?, String>> = accounts.map { it.id to it.name }
-    val p = preview
+    val p = state.preview
 
     // Back from the review goes to the form, not out of the page.
-    BackHandler(enabled = p != null) { preview = null }
+    BackHandler(enabled = p != null) { onClearPreview() }
 
     if (showCategory) {
         CategoryPickerSheet(
@@ -305,7 +295,7 @@ private fun AddRuleScreen(vm: AppViewModel, onBack: () -> Unit) {
 
     SubPageScaffold(
         title = stringResource(if (p == null) R.string.rule_new_title else R.string.rule_review_title),
-        onBack = { if (p != null) preview = null else onBack() },
+        onBack = { if (p != null) onClearPreview() else onBack() },
         bottomBar = {
             Surface(tonalElevation = 3.dp) {
                 Row(
@@ -316,29 +306,22 @@ private fun AddRuleScreen(vm: AppViewModel, onBack: () -> Unit) {
                     if (p == null) {
                         Button(
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = enabledApps.isNotEmpty() && packageName.isNotBlank() && example.isNotBlank() && !busy,
+                            enabled = enabledApps.isNotEmpty() && packageName.isNotBlank() && example.isNotBlank() && !state.busy,
                             onClick = {
-                                busy = true
-                                scope.launch {
-                                    preview = vm.suggestRule(
+                                onSuggest(
+                                    RuleRequest(
                                         packageName, appLabel, title, example, categoryId, accountId, instructions,
                                         transferAccountId,
-                                    )
-                                    busy = false
-                                }
+                                    ),
+                                )
                             },
-                        ) { Text(stringResource(if (busy) R.string.rule_asking_claude else R.string.rule_ask_claude)) }
+                        ) { Text(stringResource(if (state.busy) R.string.rule_asking_claude else R.string.rule_ask_claude)) }
                     } else {
-                        TextButton(enabled = !busy, onClick = { preview = null }) { Text(stringResource(R.string.action_back)) }
+                        TextButton(enabled = !state.busy, onClick = onClearPreview) { Text(stringResource(R.string.action_back)) }
                         Spacer(Modifier.weight(1f))
                         Button(
                             enabled = p.matchesExample && (p.type != TxType.TRANSFER || p.transferAccountId != null),
-                            onClick = {
-                                scope.launch {
-                                    vm.saveRule(p)
-                                    onBack()
-                                }
-                            },
+                            onClick = { onSave(p) },
                         ) { Text(stringResource(R.string.action_save_rule)) }
                     }
                 }

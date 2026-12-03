@@ -1,5 +1,6 @@
 package com.example.moneymatterconnector.ui.home
 
+import android.Manifest
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
@@ -43,8 +48,8 @@ import com.example.moneymatterconnector.data.CapturedNotification
 import com.example.moneymatterconnector.data.NotifStatus
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxState
-import com.example.moneymatterconnector.ui.AppViewModel
 import com.example.moneymatterconnector.ui.PermissionsCard
+import com.example.moneymatterconnector.ui.appDetailsIntent
 import com.example.moneymatterconnector.ui.components.AmountText
 import com.example.moneymatterconnector.ui.components.CategoryPickerSheet
 import com.example.moneymatterconnector.ui.components.DayHeader
@@ -64,19 +69,51 @@ import com.example.moneymatterconnector.ui.components.rowColors
 import com.example.moneymatterconnector.ui.components.shortDateTime
 import com.example.moneymatterconnector.ui.components.txStateLabel
 
-/** Overview: listener status, the permissions warning, a summary of what needs you, and recent notifications. */
+/**
+ * Overview: listener status, the permissions warning, a summary of what needs you, and recent notifications.
+ * This is the stateful entry point; it reads the ViewModel and forwards the permission requests.
+ */
+@Composable
+fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenInbox: () -> Unit) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val resume = rememberResumeKey()
+    LaunchedEffect(resume) { vm.onResume() }
+
+    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        vm.onResume()
+    }
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        vm.onResume()
+    }
+
+    HomeContent(
+        state = state,
+        onOpenInbox = onOpenInbox,
+        onSetCategory = vm::onSetCategory,
+        onOpenListenerSettings = { context.startActivity(vm.listenerSettingsIntent()) },
+        onRequestNotifications = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+        onOpenBatterySettings = { context.startActivity(vm.batteryIntent()) },
+        onRequestLocation = { locationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION) },
+        onOpenAppSettings = { context.startActivity(appDetailsIntent(context)) },
+    )
+}
+
+/** The stateless Home page: everything it shows comes from [state]; actions are reported through the callbacks. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HomeScreen(vm: AppViewModel = hiltViewModel(), onOpenInbox: () -> Unit) {
-    val recent by vm.recent.collectAsStateWithLifecycle(initialValue = emptyList())
-    val queue by vm.queueCount.collectAsStateWithLifecycle(initialValue = 0)
-    val pending by vm.pending.collectAsStateWithLifecycle(initialValue = emptyList())
-    val transactions by vm.transactions.collectAsStateWithLifecycle(initialValue = emptyList())
-    val txById = remember(transactions) { transactions.associateBy { it.id } }
-    val settings by vm.settings.collectAsStateWithLifecycle()
-    val categories = settings.categories
-    val resume = rememberResumeKey()
-    val listening = remember(resume) { vm.listenerEnabled() }
+fun HomeContent(
+    state: HomeUiState,
+    onOpenInbox: () -> Unit,
+    onSetCategory: (TransactionRecord, String?, Boolean) -> Unit,
+    onOpenListenerSettings: () -> Unit,
+    onRequestNotifications: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
+    onRequestLocation: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+) {
+    val categories = state.categories
+    val txById = state.transactionsById
     var selected by remember { mutableStateOf<CapturedNotification?>(null) }
     var changing by remember { mutableStateOf<TransactionRecord?>(null) }
     // Set after a category is picked for a rule-made transaction: asks whether the rule should change too.
@@ -88,7 +125,7 @@ fun HomeScreen(vm: AppViewModel = hiltViewModel(), onOpenInbox: () -> Unit) {
             selectedId = tx.categoryId,
             onSelect = { id ->
                 changing = null
-                if (tx.ruleId == null) vm.setTransactionCategory(tx, id, alsoRule = false) else chosen = tx to id
+                if (tx.ruleId == null) onSetCategory(tx, id, false) else chosen = tx to id
             },
             onDismiss = { changing = null },
         )
@@ -100,13 +137,13 @@ fun HomeScreen(vm: AppViewModel = hiltViewModel(), onOpenInbox: () -> Unit) {
             text = { Text(stringResource(R.string.home_also_rule_text)) },
             confirmButton = {
                 Button(onClick = {
-                    vm.setTransactionCategory(tx, id, alsoRule = true)
+                    onSetCategory(tx, id, true)
                     chosen = null
                 }) { Text(stringResource(R.string.action_rule_too)) }
             },
             dismissButton = {
                 TextButton(onClick = {
-                    vm.setTransactionCategory(tx, id, alsoRule = false)
+                    onSetCategory(tx, id, false)
                     chosen = null
                 }) { Text(stringResource(R.string.action_this_one_only)) }
             },
@@ -131,17 +168,26 @@ fun HomeScreen(vm: AppViewModel = hiltViewModel(), onOpenInbox: () -> Unit) {
             contentPadding = listContentPadding(padding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item { ListenerStatusRow(listening = listening, lastConnectedAt = settings.lastConnectedAt) }
-            item { PermissionsCard(vm) }
+            item { ListenerStatusRow(listening = state.permissions.listener, lastConnectedAt = state.lastConnectedAt) }
+            item {
+                PermissionsCard(
+                    state = state.permissions,
+                    onOpenListenerSettings = onOpenListenerSettings,
+                    onRequestNotifications = onRequestNotifications,
+                    onOpenBatterySettings = onOpenBatterySettings,
+                    onRequestLocation = onRequestLocation,
+                    onOpenAppSettings = onOpenAppSettings,
+                )
+            }
             item {
                 SummaryCard(
-                    waiting = pending.size,
-                    queued = queue,
-                    lastCapturedAt = settings.lastCapturedAt,
+                    waiting = state.pendingCount,
+                    queued = state.queuedCount,
+                    lastCapturedAt = state.lastCapturedAt,
                     onWaitingClick = onOpenInbox,
                 )
             }
-            if (recent.isEmpty()) {
+            if (state.recent.isEmpty()) {
                 item {
                     EmptyState(
                         icon = Icons.Filled.Notifications,
@@ -151,7 +197,7 @@ fun HomeScreen(vm: AppViewModel = hiltViewModel(), onOpenInbox: () -> Unit) {
                 }
             } else {
                 item { SectionTitle(stringResource(R.string.home_recent)) }
-                groupByDay(recent) { it.postedAt }.forEach { (day, group) ->
+                groupByDay(state.recent) { it.postedAt }.forEach { (day, group) ->
                     stickyHeader(key = "day-$day") { DayHeader(day) }
                     items(group, key = { it.id }) { n ->
                         NotificationRow(
