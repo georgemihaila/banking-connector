@@ -14,6 +14,8 @@ import com.example.moneymatterconnector.data.TxState
 import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.domain.Draft
 import com.example.moneymatterconnector.domain.RuleEngine
+import com.example.moneymatterconnector.net.Category
+import com.example.moneymatterconnector.net.Classification
 import com.example.moneymatterconnector.work.SendWork
 
 /**
@@ -58,20 +60,25 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
             return
         }
         val categories = c.settings.categories
-        val result = try {
-            c.classifier().classify(n.appLabel, n.title, n.text, categories)
-        } catch (e: java.io.IOException) {
-            throw e // network problem: let WorkManager retry
-        } catch (e: Exception) {
-            setResult(n, NotifStatus.UNCLASSIFIED, "Claude error: ${e.message?.take(160)}", null, null)
-            return
+        var result = askClaude(n, categories, hints = "") ?: return
+        var problem = regexProblem(result, fullText)
+        if (problem != null) {
+            // The regex Claude gave cannot be used locally. Ask once more and say why, so that the next
+            // notification of this kind can be read without Claude.
+            result = askClaude(
+                n,
+                categories,
+                hints = "Your previous answer was rejected because $problem. Give a corrected regular expression " +
+                    "that matches this notification and captures its amount.",
+            ) ?: return
+            problem = regexProblem(result, fullText)
         }
 
         val categoryId = result.categoryId?.takeIf { id -> categories.any { it.id == id } }
 
         if (!result.isTransaction) {
             // Remember the pattern so similar notifications are ignored without calling Claude again.
-            val ruleId = result.regex?.takeIf { RuleEngine.match(it, fullText) != null }?.let {
+            val ruleId = result.regex?.takeIf { problem == null }?.let {
                 db.rules().insert(
                     ParseRule(
                         packageName = n.packageName,
@@ -105,12 +112,11 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
 
         // The AI regex is only kept if it reproduces the amount on this very notification.
         val regex = result.regex
-        val validRegex = regex != null && RuleEngine.validates(regex, fullText, amount)
-        val rule = if (validRegex) {
+        val rule = if (regex != null && problem == null) {
             val id = db.rules().insert(
                 ParseRule(
                     packageName = n.packageName,
-                    pattern = regex!!,
+                    pattern = regex,
                     type = type,
                     categoryId = categoryId,
                     source = RuleSource.AI,
@@ -134,6 +140,25 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
             // Still useful: the transaction is created for review, just without a stored rule.
             recordWithoutRule(n, app, categoryId, draft)
         }
+    }
+
+    /** Asks Claude. Returns null after recording the failure when Claude could not answer. */
+    private suspend fun askClaude(n: CapturedNotification, categories: List<Category>, hints: String): Classification? =
+        try {
+            c.classifier().classify(n.appLabel, n.title, n.text, categories, hints)
+        } catch (e: java.io.IOException) {
+            throw e // network problem: let WorkManager retry
+        } catch (e: Exception) {
+            setResult(n, NotifStatus.UNCLASSIFIED, "Claude error: ${e.message?.take(160)}", null, null)
+            null
+        }
+
+    /** Why Claude's answer cannot become a local rule, or null when its regex works on this notification. */
+    private fun regexProblem(result: Classification, fullText: String): String? {
+        if (!result.isTransaction) return RuleEngine.problem(result.regex, fullText, null)
+        val amount = result.amount?.let(RuleEngine::parseAmountMinor)
+            ?: return "it did not give a readable amount"
+        return RuleEngine.problem(result.regex, fullText, amount)
     }
 
     private suspend fun record(n: CapturedNotification, app: MonitoredApp, rule: ParseRule, draft: Draft) {

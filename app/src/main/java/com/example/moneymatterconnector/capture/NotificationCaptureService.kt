@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
  */
 class NotificationCaptureService : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val locator by lazy { LocationFinder(applicationContext) }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val extras = sbn.notification.extras
@@ -43,6 +44,8 @@ class NotificationCaptureService : NotificationListenerService() {
                     postedAt = sbn.postTime,
                 )
             )
+            // Where the phone is now, so the transaction can be tagged with it later. Skipped when unavailable.
+            locator.current()?.let { container.db.notifications().setLocation(id, it.latitude, it.longitude) }
             ProcessNotificationWorker.enqueue(applicationContext, id)
         }
     }

@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.example.moneymatterconnector.data.AppDatabase
 import com.example.moneymatterconnector.data.MIGRATION_1_2
 import com.example.moneymatterconnector.data.MIGRATION_2_3
+import com.example.moneymatterconnector.data.MIGRATION_3_4
 import com.example.moneymatterconnector.data.Settings
 import com.example.moneymatterconnector.net.ClaudeClassifier
 import com.example.moneymatterconnector.net.MoneyMatterClient
@@ -19,7 +20,7 @@ class AppContainer(context: Context) {
 
     val db: AppDatabase by lazy {
         Room.databaseBuilder(appContext, AppDatabase::class.java, "connector.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
     }
 

@@ -9,6 +9,10 @@ import kotlin.math.min
  * backoff (30 s doubling up to 1 h), so nothing is lost while the server is unreachable.
  */
 class OutboxSender(private val c: AppContainer) {
+    private companion object {
+        /** MoneyMatter refuses longer notes. */
+        const val MAX_NOTE_LENGTH = 1000
+    }
 
     /** Returns the number of transactions sent in this pass. */
     suspend fun sendDue(): Int {
@@ -24,7 +28,19 @@ class OutboxSender(private val c: AppContainer) {
             try {
                 if (!c.settings.hasServer) error("MoneyMatter server is not configured")
                 val accountId = tx.accountId ?: error("No MoneyMatter account is chosen for this app")
-                c.moneyMatter().createTransaction(tx, accountId, tx.categoryId)
+                val client = c.moneyMatter()
+                val tagId = c.settings.autoImportTagId
+                    ?: client.ensureAutoImportTag().also { c.settings.autoImportTagId = it }
+                // The note is the original notification text; the location is where the phone was when it arrived.
+                val source = tx.notificationId?.let { db.notifications().get(it) }
+                val note = source
+                    ?.let { listOf(it.title, it.text).filter(String::isNotBlank).joinToString("\n") }
+                    ?.take(MAX_NOTE_LENGTH)
+                    ?.takeIf { it.isNotBlank() }
+                val location = source?.let { s ->
+                    s.latitude?.let { lat -> s.longitude?.let { lon -> lat to lon } }
+                }
+                client.createTransaction(tx, accountId, tx.categoryId, tagId, note, location)
                 db.transactions().setState(tx.id, TxState.SENT, System.currentTimeMillis())
                 db.outbox().delete(item.transactionId)
                 sent++

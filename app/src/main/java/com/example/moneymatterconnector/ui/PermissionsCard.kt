@@ -65,7 +65,11 @@ fun PermissionsCard(vm: AppViewModel) {
     val listenerOk = remember(refresh) { vm.listenerEnabled() }
     val notificationsOk = remember(refresh) { NotificationManagerCompat.from(context).areNotificationsEnabled() }
     val batteryOk = remember(refresh) { vm.batteryUnrestricted() }
-    val problems = listOf(listenerOk, notificationsOk, batteryOk).count { !it }
+    val locationOk = remember(refresh) { vm.locationAllowed() }
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        refresh++
+    }
+    val problems = listOf(listenerOk, notificationsOk, batteryOk, locationOk).count { !it }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -106,6 +110,22 @@ fun PermissionsCard(vm: AppViewModel) {
             ) {
                 OutlinedButton(onClick = { context.startActivity(vm.batteryIntent()) }) {
                     Text("Allow unrestricted battery")
+                }
+            }
+
+            PermissionRow(
+                name = "Location, all the time",
+                ok = locationOk,
+                why = "Tags each transaction with where you were when the notification arrived. " +
+                    "In App settings, choose \"Allow all the time\".",
+            ) {
+                OutlinedButton(onClick = {
+                    locationLauncher.launch(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                }) {
+                    Text("Allow location")
+                }
+                TextButton(onClick = { context.startActivity(appDetailsIntent(context)) }) {
+                    Text("App settings")
                 }
             }
         }

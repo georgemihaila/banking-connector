@@ -10,6 +10,7 @@ import androidx.compose.material3.DropdownMenuItem
 import com.example.moneymatterconnector.net.Account
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -22,12 +23,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -58,10 +64,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import com.example.moneymatterconnector.data.CapturedNotification
+import com.example.moneymatterconnector.data.MonitoredApp
 import com.example.moneymatterconnector.data.NotifStatus
 import com.example.moneymatterconnector.data.ParseRule
 import com.example.moneymatterconnector.data.ReviewMode
 import com.example.moneymatterconnector.data.TransactionRecord
+import com.example.moneymatterconnector.data.TxState
 import com.example.moneymatterconnector.data.TxType
 import java.math.BigDecimal
 import java.text.DateFormat
@@ -73,6 +81,43 @@ fun HomeScreen(vm: AppViewModel = viewModel()) {
     val recent by vm.recent.collectAsState(initial = emptyList())
     val queue by vm.queueCount.collectAsState(initial = 0)
     val pending by vm.pending.collectAsState(initial = emptyList())
+    val transactions by vm.transactions.collectAsState(initial = emptyList())
+    val txById = transactions.associateBy { it.id }
+    val categories = vm.settings.categories
+    var changing by remember { mutableStateOf<TransactionRecord?>(null) }
+    // Set after a category is picked for a rule-made transaction: asks whether the rule should change too.
+    var chosen by remember { mutableStateOf<Pair<TransactionRecord, String?>?>(null) }
+
+    changing?.let { tx ->
+        CategoryPickerDialog(
+            categories = categories,
+            selectedId = tx.categoryId,
+            onSelect = { id ->
+                changing = null
+                if (tx.ruleId == null) vm.setTransactionCategory(tx, id, alsoRule = false) else chosen = tx to id
+            },
+            onDismiss = { changing = null },
+        )
+    }
+    chosen?.let { (tx, id) ->
+        AlertDialog(
+            onDismissRequest = { chosen = null },
+            title = { Text("Also change the rule?") },
+            text = { Text("A rule made this transaction. Use the new category for future notifications it matches?") },
+            confirmButton = {
+                Button(onClick = {
+                    vm.setTransactionCategory(tx, id, alsoRule = true)
+                    chosen = null
+                }) { Text("Rule too") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    vm.setTransactionCategory(tx, id, alsoRule = false)
+                    chosen = null
+                }) { Text("This one only") }
+            },
+        )
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -95,21 +140,60 @@ fun HomeScreen(vm: AppViewModel = viewModel()) {
             ) {}
         }
         item { Text("Recent notifications", style = MaterialTheme.typography.titleMedium) }
-        items(recent, key = { it.id }) { NotificationRow(it) }
+        items(recent, key = { it.id }) { n ->
+            val tx = n.transactionId?.let { txById[it] }
+            NotificationRow(
+                n = n,
+                tx = tx,
+                categoryName = tx?.categoryId?.let { categoryPath(categories, it) },
+                onChange = { changing = tx },
+            )
+        }
     }
 }
 
+private val CheckGreen = Color(0xFF2E7D32)
+
 @Composable
-private fun NotificationRow(n: CapturedNotification) {
+private fun NotificationRow(
+    n: CapturedNotification,
+    tx: TransactionRecord?,
+    categoryName: String?,
+    onChange: () -> Unit,
+) {
+    val created = tx != null && n.status == NotifStatus.TRANSACTION
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (created) {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = "Transaction created",
+                        tint = CheckGreen,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
                 Text(n.appLabel, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                 AssistChip(onClick = {}, label = { Text(statusLabel(n.status)) })
             }
             Text(n.title.ifBlank { "(no title)" }, style = MaterialTheme.typography.bodyMedium)
             Text(n.text, style = MaterialTheme.typography.bodySmall)
             n.note?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+            if (tx != null && created) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Category: ${categoryName ?: "None"}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (tx.state == TxState.SENT) {
+                        Text("Sent. Change it in MoneyMatter.", style = MaterialTheme.typography.labelSmall)
+                    } else {
+                        TextButton(onClick = onChange) { Text("Change") }
+                    }
+                }
+            }
         }
     }
 }
@@ -139,6 +223,9 @@ fun InboxScreen(vm: AppViewModel = viewModel()) {
     val pending by vm.pending.collectAsState(initial = emptyList())
     val queue by vm.queueCount.collectAsState(initial = 0)
     val outbox by vm.outbox.collectAsState(initial = emptyList())
+    val sent by vm.sent.collectAsState(initial = emptyList())
+    val categories = vm.settings.categories
+    var historyOpen by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -167,14 +254,53 @@ fun InboxScreen(vm: AppViewModel = viewModel()) {
                 OutlinedButton(onClick = { vm.retryQueue() }) { Text("Retry now") }
             }
         }
-        items(outbox, key = { it.transactionId }) { item ->
+        items(outbox, key = { it.transactionId }) { queued ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
-                    Text("Transaction #${item.transactionId}")
-                    Text("Attempts: ${item.attempts}", style = MaterialTheme.typography.bodySmall)
-                    item.lastError?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    Text("Transaction #${queued.transactionId}")
+                    Text("Attempts: ${queued.attempts}", style = MaterialTheme.typography.bodySmall)
+                    queued.lastError?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
             }
+        }
+        item { SectionHeader("Sent history (${sent.size})", historyOpen) { historyOpen = !historyOpen } }
+        if (historyOpen) {
+            if (sent.isEmpty()) {
+                item { Text("Nothing sent yet.", style = MaterialTheme.typography.bodySmall) }
+            } else {
+                item {
+                    // Its own scrollable area, so a long history does not push the rest of the page down.
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(sent, key = { it.id }) { tx ->
+                            SentRow(tx, tx.categoryId?.let { categoryPath(categories, it) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SentRow(tx: TransactionRecord, categoryName: String?) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${if (tx.type == TxType.INCOME) "+" else "-"}${formatMinor(tx.amountMinor)} ${tx.currency}",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(tx.sentAt ?: tx.occurredAt)),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            Text(tx.merchant ?: "Unknown merchant", style = MaterialTheme.typography.bodyMedium)
+            Text(categoryName ?: "No category", style = MaterialTheme.typography.labelSmall)
         }
     }
 }
@@ -417,68 +543,85 @@ fun SettingsScreen(vm: AppViewModel = viewModel()) {
     var message by remember { mutableStateOf("") }
     val accounts = s.accounts
 
+    var serverOpen by remember { mutableStateOf(false) }
+    var claudeOpen by remember { mutableStateOf(false) }
+    var simOpen by remember { mutableStateOf(false) }
+    val monitored by vm.apps.collectAsState(initial = emptyList())
+    val enabledApps = monitored.filter { it.enabled }
+    var simApp by remember { mutableStateOf<MonitoredApp?>(null) }
+    var simTitle by remember { mutableStateOf("") }
+    var simText by remember { mutableStateOf("") }
+    var simBusy by remember { mutableStateOf(false) }
+    var simResult by remember { mutableStateOf<SimulationResult?>(null) }
+
     LazyColumn(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { Text("Settings", style = MaterialTheme.typography.headlineMedium) }
-        item {
-            Text("MoneyMatter server", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Use your computer's LAN or Tailscale address, e.g. http://100.x.y.z:8080. The phone cannot reach localhost.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        item { OutlinedTextField(serverUrl, { serverUrl = it }, label = { Text("Server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-        item { OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-        item {
-            OutlinedTextField(
-                password, { password = it }, label = { Text("Password") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = {
-                    saveServer(s, serverUrl, email, password)
-                    scope.launch { message = vm.testConnection() }
-                }) { Text("Save & test") }
-                if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
+        item { SectionHeader("MoneyMatter server", serverOpen) { serverOpen = !serverOpen } }
+        if (serverOpen) {
+            item {
+                Text(
+                    "Use your computer's LAN or Tailscale address, e.g. http://100.x.y.z:8080. The phone cannot reach localhost.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
-        }
-        if (accounts.isNotEmpty()) {
-            item { Text("Default account", style = MaterialTheme.typography.titleSmall) }
-            items(accounts, key = { it.id }) { acc ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            defaultAccount = acc.id
-                            s.defaultAccountId = acc.id
-                        }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = defaultAccount == acc.id, onClick = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(acc.name, style = MaterialTheme.typography.bodyLarge)
+            item { OutlinedTextField(serverUrl, { serverUrl = it }, label = { Text("Server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+            item { OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+            item {
+                OutlinedTextField(
+                    password, { password = it }, label = { Text("Password") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = {
+                        saveServer(s, serverUrl, email, password)
+                        scope.launch { message = vm.testConnection() }
+                    }) { Text("Save & test") }
+                    if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (accounts.isNotEmpty()) {
+                item { Text("Default account", style = MaterialTheme.typography.titleSmall) }
+                items(accounts, key = { it.id }) { acc ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                defaultAccount = acc.id
+                                s.defaultAccountId = acc.id
+                            }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = defaultAccount == acc.id, onClick = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(acc.name, style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
             }
         }
-        item { Spacer(Modifier.height(8.dp)); Text("Claude", style = MaterialTheme.typography.titleMedium) }
-        item {
-            Text(
-                "Used only for notifications that no rule matches yet. Stored encrypted on this phone.",
-                style = MaterialTheme.typography.bodySmall,
-            )
+
+        item { SectionHeader("Claude", claudeOpen) { claudeOpen = !claudeOpen } }
+        if (claudeOpen) {
+            item {
+                Text(
+                    "Used only for notifications that no rule matches yet. Stored encrypted on this phone.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            item {
+                OutlinedTextField(
+                    claudeKey, { claudeKey = it }, label = { Text("Anthropic API key") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            item { OutlinedTextField(claudeModel, { claudeModel = it }, label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
         }
-        item {
-            OutlinedTextField(
-                claudeKey, { claudeKey = it }, label = { Text("Anthropic API key") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        item { OutlinedTextField(claudeModel, { claudeModel = it }, label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+
         item { Text("Behaviour", style = MaterialTheme.typography.titleMedium) }
         item { OutlinedTextField(currency, { currency = it }, label = { Text("Default currency") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
         item {
@@ -514,6 +657,87 @@ fun SettingsScreen(vm: AppViewModel = viewModel()) {
                 Text("Notification access settings")
             }
         }
+
+        item { SectionHeader("Simulate a notification", simOpen) { simOpen = !simOpen } }
+        if (simOpen) {
+            item {
+                Text(
+                    "Type a notification and it goes through the same steps as a captured one: rules or Claude read it, " +
+                        "then it is reviewed or sent to MoneyMatter. This creates real records.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            item {
+                if (enabledApps.isEmpty()) {
+                    Text("Turn on an app in the Apps tab first.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    PickerField("App", simApp?.label.orEmpty(), enabledApps.map { it.packageName to it.label }) { pkg ->
+                        simApp = enabledApps.firstOrNull { it.packageName == pkg }
+                    }
+                }
+            }
+            item {
+                OutlinedTextField(
+                    simTitle, { simTitle = it }, label = { Text("Title (optional)") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            item {
+                OutlinedTextField(
+                    simText, { simText = it }, label = { Text("Notification text") }, minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            item {
+                Button(
+                    enabled = simApp != null && simText.isNotBlank() && !simBusy,
+                    onClick = {
+                        val app = simApp ?: return@Button
+                        simBusy = true
+                        scope.launch {
+                            simResult = vm.simulate(app, simTitle, simText)
+                            simBusy = false
+                        }
+                    },
+                ) { Text(if (simBusy) "Running…" else "Run flow") }
+            }
+            simResult?.let { r ->
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "Result: ${r.status?.let(::statusLabel) ?: "Error"}",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        r.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        r.transaction?.let { tx ->
+                            Text(
+                                "${tx.type.name.lowercase()} ${formatMinor(tx.amountMinor)} ${tx.currency}, " +
+                                    tx.state.name.lowercase().replace('_', ' '),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A tappable section title with an arrow that shows whether the section below is open. */
+@Composable
+private fun SectionHeader(title: String, expanded: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Icon(
+            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            contentDescription = if (expanded) "Collapse" else "Expand",
+        )
     }
 }
 
@@ -521,6 +745,7 @@ private fun saveServer(s: com.example.moneymatterconnector.data.Settings, url: S
     s.serverUrl = url
     s.email = email
     s.password = password
+    s.autoImportTagId = null // the tag belongs to a server; look it up again on the next send
 }
 
 private fun formatTime(ms: Long): String =

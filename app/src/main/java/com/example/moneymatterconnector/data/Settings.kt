@@ -74,6 +74,11 @@ class Settings(context: Context) {
         get() = prefs.getLong(KEY_LAST_CONNECTED, 0L)
         set(v) = prefs.edit { putLong(KEY_LAST_CONNECTED, v) }
 
+    /** Id of the "Auto-imported" tag on the MoneyMatter server. Cleared when the server settings are saved. */
+    var autoImportTagId: String?
+        get() = prefs.getString(KEY_AUTO_TAG, null)
+        set(v) = prefs.edit { putString(KEY_AUTO_TAG, v) }
+
     val hasClaude: Boolean get() = claudeKey.isNotBlank()
     val hasServer: Boolean get() = serverUrl.isNotBlank() && email.isNotBlank() && password.isNotBlank()
 
@@ -104,5 +109,6 @@ class Settings(context: Context) {
         private const val KEY_ACCOUNTS = "accounts"
         private const val KEY_LAST_CAPTURED = "last_captured"
         private const val KEY_LAST_CONNECTED = "last_connected"
+        private const val KEY_AUTO_TAG = "auto_import_tag_id"
     }
 }

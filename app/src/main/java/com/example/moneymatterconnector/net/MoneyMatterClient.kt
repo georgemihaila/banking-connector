@@ -89,8 +89,33 @@ class MoneyMatterClient(
         )
     }
 
+    /** Returns the id of the "Auto-imported" tag, creating the tag on the server if it does not exist yet. */
+    suspend fun ensureAutoImportTag(): String {
+        val existing = getList("/api/v1/tags") { obj ->
+            val id = obj["id"]?.jsonPrimitive?.content ?: return@getList null
+            id to (obj["name"]?.jsonPrimitive?.content ?: "")
+        }.firstOrNull { it.second.trim().equals(AUTO_IMPORT_TAG, ignoreCase = true) }?.first
+        if (existing != null) return existing
+
+        val body = buildJsonObject {
+            put("name", AUTO_IMPORT_TAG)
+            put("color", AUTO_IMPORT_TAG_COLOR)
+        }.toString()
+        val raw = send(baseRequest("$baseUrl/api/v1/tags").post(body.toRequestBody(jsonType)))
+        val root = json.parseToJsonElement(raw).jsonObject
+        val created = (root["response"] as? JsonObject) ?: (root["data"] as? JsonObject) ?: root
+        return created["id"]?.jsonPrimitive?.content ?: error("MoneyMatter did not return an id for the new tag")
+    }
+
     /** Creates one transaction. Returns the server id when the response contains one. */
-    suspend fun createTransaction(tx: TransactionRecord, accountId: String, categoryId: String?): String =
+    suspend fun createTransaction(
+        tx: TransactionRecord,
+        accountId: String,
+        categoryId: String?,
+        tagId: String,
+        note: String?,
+        location: Pair<Double, Double>?,
+    ): String =
         withContext(Dispatchers.IO) {
             val body = buildJsonObject {
                 put("accountId", accountId)
@@ -98,7 +123,16 @@ class MoneyMatterClient(
                 put("currency", tx.currency)
                 put("transactionType", if (tx.type == TxType.INCOME) "income" else "expense")
                 put("time", Instant.ofEpochMilli(tx.occurredAt).toString())
-                put("note", tx.merchant.orEmpty())
+                note?.let { put("note", it) }
+                // Required by the server. Transfers are sent as two plain legs, so each one is "not_transfer".
+                put("transferNature", "not_transfer")
+                put("tagIds", JsonArray(listOf(JsonPrimitive(tagId))))
+                location?.let { (latitude, longitude) ->
+                    put("location", buildJsonObject {
+                        put("latitude", latitude)
+                        put("longitude", longitude)
+                    })
+                }
                 categoryId?.let { put("categoryId", it) }
             }
             val raw = send(
@@ -152,5 +186,11 @@ class MoneyMatterClient(
     private fun checked(result: Pair<Int, String>): String {
         if (result.first !in 200..299) throw IOException("MoneyMatter HTTP ${result.first}: ${result.second.take(200)}")
         return result.second
+    }
+
+    companion object {
+        /** Tag put on every transaction this app creates, so they can be told apart in MoneyMatter. */
+        const val AUTO_IMPORT_TAG = "Auto-imported"
+        private const val AUTO_IMPORT_TAG_COLOR = "#6B7280"
     }
 }

@@ -58,9 +58,21 @@ object RuleEngine {
     }
 
     /** Checks that an AI-written pattern matches the notification and extracts the expected amount. */
-    fun validates(pattern: String, text: String, expectedAmountMinor: Long): Boolean {
-        val groups = match(pattern, text) ?: return false
-        return groups["amount"]?.let(::parseAmountMinor) == expectedAmountMinor
+    fun validates(pattern: String, text: String, expectedAmountMinor: Long): Boolean =
+        problem(pattern, text, expectedAmountMinor) == null
+
+    /**
+     * Why [pattern] cannot be used on [text], written so it can be sent back to Claude; null when it works.
+     * With [expectedAmountMinor] the amount group must also read that amount.
+     */
+    fun problem(pattern: String?, text: String, expectedAmountMinor: Long?): String? {
+        if (pattern.isNullOrBlank()) return "it did not include a regular expression"
+        if (!isValid(pattern)) return "the regular expression is not valid"
+        val groups = match(pattern, text) ?: return "the regular expression does not match the notification text"
+        if (expectedAmountMinor == null) return null
+        val raw = groups["amount"] ?: return "the regular expression has no (?<amount>...) group"
+        return if (parseAmountMinor(raw) == expectedAmountMinor) null
+        else "its amount group read \"$raw\" instead of the real amount"
     }
 
     /**

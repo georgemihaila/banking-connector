@@ -6,8 +6,12 @@ import android.content.pm.PackageManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.example.moneymatterconnector.capture.LocationFinder
 import com.example.moneymatterconnector.MoneyMatterApp
+import com.example.moneymatterconnector.data.CapturedNotification
 import com.example.moneymatterconnector.data.MonitoredApp
+import com.example.moneymatterconnector.data.NotifStatus
 import com.example.moneymatterconnector.data.OutboxItem
 import com.example.moneymatterconnector.data.ParseRule
 import com.example.moneymatterconnector.data.TransactionRecord
@@ -21,6 +25,13 @@ import kotlinx.coroutines.withContext
 
 data class InstalledApp(val packageName: String, val label: String)
 
+/** What a simulated notification did. [status] is null when the run failed before a result was stored. */
+data class SimulationResult(
+    val status: NotifStatus?,
+    val note: String?,
+    val transaction: TransactionRecord?,
+)
+
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val container = (application as MoneyMatterApp).container
     private val db = container.db
@@ -30,6 +41,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val pending = db.transactions().byState(TxState.PENDING_REVIEW)
     val queued = db.transactions().byState(TxState.QUEUED)
     val queueCount = db.outbox().count()
+    val sent = db.transactions().sent()
+    val transactions = db.transactions().all()
     val outbox = db.outbox().all()
     val apps = db.apps().all()
     val rules = db.rules().all()
@@ -43,6 +56,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val app = getApplication<Application>()
         return app.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName)
     }
+
+    /** True when the app may read the location in the background, which tagging notifications needs. */
+    fun locationAllowed(): Boolean = LocationFinder(getApplication()).hasPermission() &&
+        ContextCompat.checkSelfPermission(getApplication(), android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
 
     /** Opens the system prompt that lets the app run without battery restrictions. */
     fun batteryIntent(): Intent = Intent(
@@ -112,6 +130,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Saves a rule you reviewed. Nothing is processed and no transaction is created. */
     suspend fun saveRule(preview: RulePreview): Long = drafter.save(preview)
 
+    /** Changes a transaction's category. With [alsoRule], the rule that produced it gets the same category. */
+    fun setTransactionCategory(tx: TransactionRecord, categoryId: String?, alsoRule: Boolean) = viewModelScope.launch {
+        db.transactions().setCategory(tx.id, categoryId)
+        if (alsoRule) {
+            tx.ruleId?.let { ruleId ->
+                db.rules().get(ruleId)?.let { db.rules().update(it.copy(categoryId = categoryId)) }
+            }
+        }
+    }
+
     /** Saves changes made in the rule editor. */
     fun updateRule(rule: ParseRule) = viewModelScope.launch {
         db.rules().update(rule)
@@ -147,6 +175,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: Exception) {
             "Failed: ${e.message}"
         }
+    }
+
+    /**
+     * Runs a typed notification through the same steps as a captured one: rules or Claude, duplicate check,
+     * review or send queue. Creates real notification and transaction records, so use it deliberately.
+     */
+    suspend fun simulate(app: MonitoredApp, title: String, text: String): SimulationResult = withContext(Dispatchers.IO) {
+        val id = db.notifications().insert(
+            CapturedNotification(
+                packageName = app.packageName,
+                appLabel = app.label,
+                title = title,
+                text = text,
+                postedAt = System.currentTimeMillis(),
+            )
+        )
+        try {
+            container.processor.process(id)
+        } catch (e: Exception) {
+            return@withContext SimulationResult(null, "Failed: ${e.message ?: e.javaClass.simpleName}", null)
+        }
+        val n = db.notifications().get(id)
+        val tx = n?.transactionId?.let { db.transactions().get(it) }
+        SimulationResult(n?.status, n?.note, tx)
     }
 
     suspend fun installedApps(): List<InstalledApp> = withContext(Dispatchers.IO) {

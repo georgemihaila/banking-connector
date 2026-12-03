@@ -32,6 +32,9 @@ data class CapturedNotification(
     val note: String? = null,
     val ruleId: Long? = null,
     val transactionId: Long? = null,
+    /** Where the phone was when the notification arrived, if a location was available. */
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 @Entity(tableName = "monitored_app")
@@ -104,6 +107,9 @@ interface NotificationDao {
 
     @Query("UPDATE captured_notification SET status = :status, note = :note, ruleId = :ruleId, transactionId = :txId WHERE id = :id")
     suspend fun setResult(id: Long, status: NotifStatus, note: String?, ruleId: Long?, txId: Long?)
+
+    @Query("UPDATE captured_notification SET latitude = :latitude, longitude = :longitude WHERE id = :id")
+    suspend fun setLocation(id: Long, latitude: Double, longitude: Double)
 }
 
 @Dao
@@ -162,6 +168,16 @@ interface TransactionDao {
     @Query("SELECT * FROM transaction_record WHERE state = :state ORDER BY occurredAt DESC")
     fun byState(state: TxState): Flow<List<TransactionRecord>>
 
+    /** Transactions already sent to MoneyMatter, most recently sent first. */
+    @Query("SELECT * FROM transaction_record WHERE state = 'SENT' ORDER BY COALESCE(sentAt, occurredAt) DESC")
+    fun sent(): Flow<List<TransactionRecord>>
+
+    @Query("SELECT * FROM transaction_record")
+    fun all(): Flow<List<TransactionRecord>>
+
+    @Query("UPDATE transaction_record SET categoryId = :categoryId WHERE id = :id")
+    suspend fun setCategory(id: Long, categoryId: String?)
+
     @Query("SELECT COUNT(*) FROM transaction_record WHERE state = :state")
     fun countByState(state: TxState): Flow<Int>
 
@@ -211,7 +227,7 @@ interface OutboxDao {
         TransactionRecord::class,
         OutboxItem::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -234,5 +250,13 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE parse_rule ADD COLUMN transferAccountId TEXT")
         db.execSQL("ALTER TABLE transaction_record ADD COLUMN pairId INTEGER")
+    }
+}
+
+/** Adds the location where each notification arrived. Existing data is kept. */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE captured_notification ADD COLUMN latitude REAL")
+        db.execSQL("ALTER TABLE captured_notification ADD COLUMN longitude REAL")
     }
 }
