@@ -4,28 +4,42 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.automirrored.filled.Rule
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewScreenSizes
+import com.example.moneymatterconnector.ui.AppViewModel
+import com.example.moneymatterconnector.ui.AppsScreen
+import com.example.moneymatterconnector.ui.HomeScreen
+import com.example.moneymatterconnector.ui.InboxScreen
+import com.example.moneymatterconnector.ui.RulesScreen
+import com.example.moneymatterconnector.ui.SettingsScreen
 import com.example.moneymatterconnector.ui.theme.MoneymatterConnectorTheme
+import com.example.moneymatterconnector.work.SendWork
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        SendWork.schedulePeriodic(this)
         setContent {
             MoneymatterConnectorTheme {
                 MoneymatterConnectorApp()
@@ -34,58 +48,49 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@PreviewScreenSizes
 @Composable
 fun MoneymatterConnectorApp() {
-    var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.HOME) }
+    var current by rememberSaveable { mutableStateOf(AppDestinations.HOME) }
 
-    NavigationSuiteScaffold(
-        navigationSuiteItems = {
-            AppDestinations.entries.forEach {
-                item(
-                    icon = {
-                        Icon(
-                            painterResource(it.icon),
-                            contentDescription = it.label
-                        )
-                    },
-                    label = { Text(it.label) },
-                    selected = it == currentDestination,
-                    onClick = { currentDestination = it }
-                )
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        bottomBar = {
+            NavigationBar {
+                AppDestinations.entries.forEach {
+                    NavigationBarItem(
+                        selected = it == current,
+                        onClick = { current = it },
+                        icon = { Icon(it.icon, contentDescription = it.label) },
+                        label = { Text(it.label) },
+                    )
+                }
             }
-        }
-    ) {
-        Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-            Greeting(
-                name = "Android",
-                modifier = Modifier.padding(innerPadding)
-            )
+        },
+    ) { padding ->
+        Box(Modifier.padding(padding)) {
+            when (current) {
+                AppDestinations.HOME -> HomeScreen()
+                AppDestinations.INBOX -> InboxScreen()
+                AppDestinations.APPS -> AppsScreen()
+                AppDestinations.RULES -> RulesScreen()
+                AppDestinations.SETTINGS -> SettingsScreen()
+            }
         }
     }
 }
 
-enum class AppDestinations(
-    val label: String,
-    val icon: Int,
-) {
-    HOME("Home", R.drawable.ic_home),
-    FAVORITES("Favorites", R.drawable.ic_favorite),
-    PROFILE("Profile", R.drawable.ic_account_box),
-}
-
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
+enum class AppDestinations(val label: String, val icon: ImageVector) {
+    HOME("Home", Icons.Filled.Home),
+    INBOX("Inbox", Icons.Filled.Inbox),
+    APPS("Apps", Icons.Filled.Apps),
+    RULES("Rules", Icons.AutoMirrored.Filled.Rule),
+    SETTINGS("Settings", Icons.Filled.Settings),
 }
 
 @Preview(showBackground = true)
 @Composable
-fun GreetingPreview() {
+fun AppPreview() {
     MoneymatterConnectorTheme {
-        Greeting("Android")
+        Text("MoneyMatter Connector")
     }
 }

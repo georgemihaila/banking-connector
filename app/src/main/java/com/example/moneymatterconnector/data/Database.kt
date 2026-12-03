@@ -1,0 +1,207 @@
+package com.example.moneymatterconnector.data
+
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.RoomDatabase
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+enum class TxType { EXPENSE, INCOME, IGNORE }
+enum class RuleSource { USER, AI }
+enum class TxState { PENDING_REVIEW, QUEUED, SENT, REJECTED }
+enum class NotifStatus { NEW, IGNORED, UNCLASSIFIED, DUPLICATE, TRANSACTION }
+
+@Entity(tableName = "captured_notification", indices = [Index("postedAt")])
+data class CapturedNotification(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val packageName: String,
+    val appLabel: String,
+    val title: String,
+    val text: String,
+    val postedAt: Long,
+    val status: NotifStatus = NotifStatus.NEW,
+    val note: String? = null,
+    val ruleId: Long? = null,
+    val transactionId: Long? = null,
+)
+
+@Entity(tableName = "monitored_app")
+data class MonitoredApp(
+    @PrimaryKey val packageName: String,
+    val label: String,
+    val enabled: Boolean,
+    val accountId: String? = null,
+)
+
+@Entity(tableName = "parse_rule", indices = [Index("packageName")])
+data class ParseRule(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val packageName: String,
+    /** Java regex with named groups: amount (required), currency, merchant, card, date (optional). */
+    val pattern: String,
+    val type: TxType,
+    val categoryId: String?,
+    val source: RuleSource,
+    /** Trusted rules send automatically; untrusted (new AI) rules wait for review. */
+    val trusted: Boolean,
+    val enabled: Boolean = true,
+    val hitCount: Int = 0,
+    val createdAt: Long,
+)
+
+@Entity(tableName = "transaction_record", indices = [Index("occurredAt")])
+data class TransactionRecord(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val notificationId: Long?,
+    val ruleId: Long?,
+    val type: TxType,
+    val amountMinor: Long,
+    val currency: String,
+    val merchant: String?,
+    val cardLast4: String?,
+    val occurredAt: Long,
+    val categoryId: String?,
+    val accountId: String?,
+    val state: TxState,
+    val createdAt: Long,
+    val sentAt: Long? = null,
+)
+
+/** Send queue. A row exists while a transaction is waiting to be sent to MoneyMatter. */
+@Entity(tableName = "outbox")
+data class OutboxItem(
+    @PrimaryKey val transactionId: Long,
+    val attempts: Int = 0,
+    val lastError: String? = null,
+    val nextAttemptAt: Long = 0,
+)
+
+@Dao
+interface NotificationDao {
+    @Insert
+    suspend fun insert(n: CapturedNotification): Long
+
+    @Query("SELECT * FROM captured_notification WHERE id = :id")
+    suspend fun get(id: Long): CapturedNotification?
+
+    @Query("SELECT * FROM captured_notification ORDER BY postedAt DESC LIMIT 100")
+    fun recent(): Flow<List<CapturedNotification>>
+
+    @Query("UPDATE captured_notification SET status = :status, note = :note, ruleId = :ruleId, transactionId = :txId WHERE id = :id")
+    suspend fun setResult(id: Long, status: NotifStatus, note: String?, ruleId: Long?, txId: Long?)
+}
+
+@Dao
+interface RuleDao {
+    @Insert
+    suspend fun insert(rule: ParseRule): Long
+
+    @Query("SELECT * FROM parse_rule WHERE id = :id")
+    suspend fun get(id: Long): ParseRule?
+
+    @Query("SELECT * FROM parse_rule WHERE packageName = :pkg AND enabled = 1 ORDER BY id")
+    suspend fun enabledFor(pkg: String): List<ParseRule>
+
+    @Query("SELECT * FROM parse_rule ORDER BY packageName, id")
+    fun all(): Flow<List<ParseRule>>
+
+    @Query("UPDATE parse_rule SET trusted = 1 WHERE id = :id")
+    suspend fun trust(id: Long)
+
+    @Query("UPDATE parse_rule SET enabled = :enabled WHERE id = :id")
+    suspend fun setEnabled(id: Long, enabled: Boolean)
+
+    @Query("UPDATE parse_rule SET hitCount = hitCount + 1 WHERE id = :id")
+    suspend fun hit(id: Long)
+
+    @Query("DELETE FROM parse_rule WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
+interface MonitoredAppDao {
+    @Upsert
+    suspend fun upsert(app: MonitoredApp)
+
+    @Query("SELECT * FROM monitored_app WHERE packageName = :pkg")
+    suspend fun get(pkg: String): MonitoredApp?
+
+    @Query("SELECT * FROM monitored_app ORDER BY label")
+    fun all(): Flow<List<MonitoredApp>>
+
+    @Query("DELETE FROM monitored_app WHERE packageName = :pkg")
+    suspend fun delete(pkg: String)
+}
+
+@Dao
+interface TransactionDao {
+    @Insert
+    suspend fun insert(t: TransactionRecord): Long
+
+    @Query("SELECT * FROM transaction_record WHERE id = :id")
+    suspend fun get(id: Long): TransactionRecord?
+
+    @Query("SELECT * FROM transaction_record WHERE state = :state ORDER BY occurredAt DESC")
+    fun byState(state: TxState): Flow<List<TransactionRecord>>
+
+    @Query("SELECT COUNT(*) FROM transaction_record WHERE state = :state")
+    fun countByState(state: TxState): Flow<Int>
+
+    /** Non-rejected transactions with the same amount and currency in a time window (for duplicate detection). */
+    @Query(
+        "SELECT * FROM transaction_record WHERE amountMinor = :amountMinor AND currency = :currency " +
+            "AND state != 'REJECTED' AND occurredAt BETWEEN :from AND :to"
+    )
+    suspend fun similar(amountMinor: Long, currency: String, from: Long, to: Long): List<TransactionRecord>
+
+    @Query("UPDATE transaction_record SET state = :state, sentAt = :sentAt WHERE id = :id")
+    suspend fun setState(id: Long, state: TxState, sentAt: Long?)
+
+    @Query("UPDATE transaction_record SET merchant = :merchant WHERE id = :id")
+    suspend fun setMerchant(id: Long, merchant: String)
+}
+
+@Dao
+interface OutboxDao {
+    @Upsert
+    suspend fun upsert(item: OutboxItem)
+
+    @Query("SELECT * FROM outbox WHERE nextAttemptAt <= :now")
+    suspend fun due(now: Long): List<OutboxItem>
+
+    @Query("SELECT COUNT(*) FROM outbox")
+    fun count(): Flow<Int>
+
+    @Query("SELECT * FROM outbox")
+    fun all(): Flow<List<OutboxItem>>
+
+    @Query("DELETE FROM outbox WHERE transactionId = :txId")
+    suspend fun delete(txId: Long)
+
+    @Query("UPDATE outbox SET nextAttemptAt = 0")
+    suspend fun makeAllDue()
+}
+
+@Database(
+    entities = [
+        CapturedNotification::class,
+        MonitoredApp::class,
+        ParseRule::class,
+        TransactionRecord::class,
+        OutboxItem::class,
+    ],
+    version = 1,
+    exportSchema = true,
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun notifications(): NotificationDao
+    abstract fun apps(): MonitoredAppDao
+    abstract fun rules(): RuleDao
+    abstract fun transactions(): TransactionDao
+    abstract fun outbox(): OutboxDao
+}

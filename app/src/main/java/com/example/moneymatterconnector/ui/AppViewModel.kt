@@ -1,0 +1,95 @@
+package com.example.moneymatterconnector.ui
+
+import android.app.Application
+import android.content.Intent
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.core.app.NotificationManagerCompat
+import com.example.moneymatterconnector.MoneyMatterApp
+import com.example.moneymatterconnector.data.MonitoredApp
+import com.example.moneymatterconnector.data.OutboxItem
+import com.example.moneymatterconnector.data.ParseRule
+import com.example.moneymatterconnector.data.TransactionRecord
+import com.example.moneymatterconnector.data.TxState
+import com.example.moneymatterconnector.work.SendWork
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class InstalledApp(val packageName: String, val label: String)
+
+class AppViewModel(application: Application) : AndroidViewModel(application) {
+    private val container = (application as MoneyMatterApp).container
+    private val db = container.db
+    val settings = container.settings
+
+    val recent = db.notifications().recent()
+    val pending = db.transactions().byState(TxState.PENDING_REVIEW)
+    val queued = db.transactions().byState(TxState.QUEUED)
+    val queueCount = db.outbox().count()
+    val outbox = db.outbox().all()
+    val apps = db.apps().all()
+    val rules = db.rules().all()
+
+    fun listenerEnabled(): Boolean =
+        NotificationManagerCompat.getEnabledListenerPackages(getApplication()).contains(getApplication<Application>().packageName)
+
+    fun listenerSettingsIntent(): Intent = Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+
+    /** Approving a transaction sends it and marks its rule as trusted, so similar ones send without review. */
+    fun approve(tx: TransactionRecord) = viewModelScope.launch {
+        tx.ruleId?.let { db.rules().trust(it) }
+        db.transactions().setState(tx.id, TxState.QUEUED, null)
+        db.outbox().upsert(OutboxItem(transactionId = tx.id))
+        SendWork.enqueue(getApplication())
+    }
+
+    fun reject(tx: TransactionRecord) = viewModelScope.launch {
+        db.transactions().setState(tx.id, TxState.REJECTED, null)
+        db.outbox().delete(tx.id)
+    }
+
+    fun retryQueue() = viewModelScope.launch {
+        db.outbox().makeAllDue()
+        SendWork.enqueue(getApplication())
+    }
+
+    fun setAppEnabled(app: InstalledApp, enabled: Boolean) = viewModelScope.launch {
+        val existing = db.apps().get(app.packageName)
+        db.apps().upsert(
+            MonitoredApp(app.packageName, app.label, enabled, existing?.accountId)
+        )
+    }
+
+    fun setRuleEnabled(rule: ParseRule, enabled: Boolean) = viewModelScope.launch {
+        db.rules().setEnabled(rule.id, enabled)
+    }
+
+    fun deleteRule(rule: ParseRule) = viewModelScope.launch {
+        db.rules().delete(rule.id)
+    }
+
+    /** Signs in, then refreshes the cached accounts and categories. Returns a message for the UI. */
+    suspend fun testConnection(): String = withContext(Dispatchers.IO) {
+        if (!settings.hasServer) return@withContext "Fill in the server, email and password first"
+        try {
+            val client = container.moneyMatter()
+            client.signIn()
+            val accounts = client.accounts()
+            val categories = client.categories()
+            settings.accounts = accounts
+            settings.categories = categories
+            "Connected. ${accounts.size} accounts, ${categories.size} categories"
+        } catch (e: Exception) {
+            "Failed: ${e.message}"
+        }
+    }
+
+    suspend fun installedApps(): List<InstalledApp> = withContext(Dispatchers.IO) {
+        val pm = getApplication<Application>().packageManager
+        pm.getInstalledApplications(0)
+            .filter { pm.getLaunchIntentForPackage(it.packageName) != null }
+            .map { InstalledApp(it.packageName, pm.getApplicationLabel(it).toString()) }
+            .sortedBy { it.label.lowercase() }
+    }
+}
