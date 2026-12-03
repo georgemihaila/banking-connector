@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -43,13 +44,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.CapturedNotification
 import com.example.moneymatterconnector.data.NotifStatus
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxState
+import com.example.moneymatterconnector.data.repository.ServerStatus
 import com.example.moneymatterconnector.ui.PermissionsCard
 import com.example.moneymatterconnector.ui.appDetailsIntent
 import com.example.moneymatterconnector.ui.components.AmountText
@@ -80,6 +85,16 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenInbox: () -> Unit, foc
     val context = LocalContext.current
     val resume = rememberResumeKey()
     LaunchedEffect(resume) { vm.onResume() }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                vm.refreshServer()
+                delay(60_000)
+            }
+        }
+    }
 
     // One launcher for every runtime permission: the permission to ask for is passed to launch().
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -121,6 +136,7 @@ fun HomeContent(
     // Set after a category is picked for a rule-made transaction: asks whether the rule should change too.
     var chosen by remember { mutableStateOf<Pair<TransactionRecord, String?>?>(null) }
     // The focused notification is opened once, so dismissing its sheet does not bring it back.
+    // The MoneyMatter status is only checked while this page is resumed: once on arrival, then every minute.
     var focusHandled by remember(focusNotificationId) { mutableStateOf(false) }
 
     // Relative times are read again every 30 seconds, so "5 min. ago" keeps counting while the page is open.
@@ -188,7 +204,14 @@ fun HomeContent(
             contentPadding = listContentPadding(padding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item { ListenerStatusRow(listening = state.permissions.listener, lastConnectedAt = state.lastConnectedAt, now = now) }
+            item {
+                ListenerStatusRow(
+                    listening = state.permissions.listener,
+                    lastConnectedAt = state.lastConnectedAt,
+                    now = now,
+                    server = state.server,
+                )
+            }
             item {
                 PermissionsCard(
                     state = state.permissions,
@@ -236,7 +259,7 @@ fun HomeContent(
 }
 
 @Composable
-private fun ListenerStatusRow(listening: Boolean, lastConnectedAt: Long, now: Long) {
+private fun ListenerStatusRow(listening: Boolean, lastConnectedAt: Long, now: Long, server: ServerStatus) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -245,6 +268,8 @@ private fun ListenerStatusRow(listening: Boolean, lastConnectedAt: Long, now: Lo
             label = stringResource(if (listening) R.string.home_listening else R.string.home_not_listening),
             tone = if (listening) Tone.SUCCESS else Tone.ERROR,
         )
+        Spacer(Modifier.width(8.dp))
+        ServerPill(server)
         Spacer(Modifier.weight(1f))
         Text(
             text = stringResource(
@@ -255,6 +280,19 @@ private fun ListenerStatusRow(listening: Boolean, lastConnectedAt: Long, now: Lo
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/** Green when MoneyMatter answers and the sign-in works, red when it cannot be reached or refuses. */
+@Composable
+private fun ServerPill(server: ServerStatus) {
+    val (label, tone) = when (server) {
+        ServerStatus.Unknown -> stringResource(R.string.home_server_checking) to Tone.NEUTRAL
+        ServerStatus.NotSetUp -> stringResource(R.string.home_server_not_set_up) to Tone.NEUTRAL
+        ServerStatus.Connected -> stringResource(R.string.home_server_connected) to Tone.SUCCESS
+        is ServerStatus.Unreachable -> stringResource(R.string.home_server_unreachable) to Tone.ERROR
+        is ServerStatus.Rejected -> stringResource(R.string.home_server_rejected) to Tone.ERROR
+    }
+    StatusPill(label = label, tone = tone)
 }
 
 @Composable

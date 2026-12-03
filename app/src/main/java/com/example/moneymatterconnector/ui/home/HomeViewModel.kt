@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.moneymatterconnector.data.CapturedNotification
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.repository.DeviceStatus
+import com.example.moneymatterconnector.data.repository.ServerStatus
+import com.example.moneymatterconnector.data.repository.ServerStatusRepository
 import com.example.moneymatterconnector.data.repository.SettingsRepository
 import com.example.moneymatterconnector.data.repository.TransactionRepository
 import com.example.moneymatterconnector.net.Category
@@ -29,6 +31,8 @@ data class HomeUiState(
     val lastCapturedAt: Long = 0L,
     val lastConnectedAt: Long = 0L,
     val permissions: PermissionState,
+    /** Whether the MoneyMatter server can be used, from the last check. */
+    val server: ServerStatus = ServerStatus.Unknown,
 )
 
 @HiltViewModel
@@ -36,6 +40,7 @@ class HomeViewModel @Inject constructor(
     private val transactions: TransactionRepository,
     private val settings: SettingsRepository,
     private val device: DeviceStatus,
+    private val servers: ServerStatusRepository,
 ) : ViewModel() {
 
     /** Bumped whenever the app comes back to the foreground, so permission status is read again. */
@@ -59,11 +64,15 @@ class HomeViewModel @Inject constructor(
         )
     }
 
-    val uiState: StateFlow<HomeUiState> = combine(content, resumes, settings.lastCapturedAt) { state, _, captured ->
-        state.copy(lastCapturedAt = captured, permissions = readPermissions())
+    val uiState: StateFlow<HomeUiState> = combine(content, resumes, settings.lastCapturedAt, servers.status) {
+            state, _, captured, server ->
+        state.copy(lastCapturedAt = captured, permissions = readPermissions(), server = server)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(permissions = readPermissions()))
 
     fun onResume() = resumes.update { it + 1 }
+
+    /** Checks the MoneyMatter server now. The Home page calls this while it is on screen. */
+    suspend fun refreshServer() = servers.check()
 
     /** Sets a transaction's category. With [alsoRule], the rule that produced it gets the same category too. */
     fun onSetCategory(tx: TransactionRecord, categoryId: String?, alsoRule: Boolean) {

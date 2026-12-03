@@ -134,6 +134,11 @@
     <string name="rules_empty_title">No rules yet</string>
     <string name="rules_intro">Regular expressions that read notifications. Claude writes them for new formats; you can switch them off or delete them.</string>
     <string name="rules_new">New rule</string>
+    <string name="home_server_checking">Checking MoneyMatter</string>
+    <string name="home_server_not_set_up">MoneyMatter not set up</string>
+    <string name="home_server_connected">MoneyMatter connected</string>
+    <string name="home_server_unreachable">MoneyMatter unreachable</string>
+    <string name="home_server_rejected">MoneyMatter sign-in failed</string>
     <plurals name="rules_selected">
         <item quantity="one">%d selected</item>
         <item quantity="other">%d selected</item>

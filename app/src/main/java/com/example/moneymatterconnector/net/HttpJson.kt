@@ -33,10 +33,16 @@ fun OkHttpClient.call(request: Request): HttpResult =
  */
 fun HttpResult.orThrow(label: String, withBody: Boolean = true): String {
     if (!isSuccessful) {
-        throw IOException(if (withBody) "$label HTTP $code: ${body.take(200)}" else "$label: HTTP $code")
+        throw HttpStatusException(if (withBody) "$label HTTP $code: ${body.take(200)}" else "$label: HTTP $code")
     }
     return body
 }
+
+/**
+ * The server answered with an error status. It is still an IOException, so existing retry logic keeps
+ * working, but it tells "the server refused" apart from "the server could not be reached".
+ */
+class HttpStatusException(message: String) : IOException(message)
 
 /** A string member, or null when it is missing. */
 fun JsonObject.str(key: String): String? = this[key]?.jsonPrimitive?.content
