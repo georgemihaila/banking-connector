@@ -40,8 +40,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.ParseRule
 import com.example.moneymatterconnector.data.RuleSource
@@ -62,7 +62,7 @@ import com.example.moneymatterconnector.ui.components.txTypeLabel
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun RulesScreen(
-    vm: AppViewModel = viewModel(),
+    vm: AppViewModel = hiltViewModel(),
     onNewRule: () -> Unit,
     onEditRule: (Long) -> Unit,
 ) {

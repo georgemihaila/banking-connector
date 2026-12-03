@@ -28,7 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.ui.AppViewModel
 import com.example.moneymatterconnector.ui.SimulationResult
@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
 /** Sends a typed notification through the same steps as a captured one. It creates real records. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SimulateScreen(vm: AppViewModel = viewModel(), onBack: () -> Unit) {
+fun SimulateScreen(vm: AppViewModel = hiltViewModel(), onBack: () -> Unit) {
     val monitored by vm.apps.collectAsStateWithLifecycle(initialValue = emptyList())
     val enabledApps = monitored.filter { it.enabled }
     val scope = rememberCoroutineScope()

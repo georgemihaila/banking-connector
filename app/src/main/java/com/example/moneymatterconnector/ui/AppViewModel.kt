@@ -3,22 +3,26 @@ package com.example.moneymatterconnector.ui
 import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.example.moneymatterconnector.capture.LocationFinder
-import com.example.moneymatterconnector.MoneyMatterApp
+import com.example.moneymatterconnector.data.AppDatabase
 import com.example.moneymatterconnector.data.CapturedNotification
 import com.example.moneymatterconnector.data.MonitoredApp
 import com.example.moneymatterconnector.data.NotifStatus
 import com.example.moneymatterconnector.data.OutboxItem
 import com.example.moneymatterconnector.data.ParseRule
+import com.example.moneymatterconnector.data.Settings
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxState
+import com.example.moneymatterconnector.net.MoneyMatterClientFactory
+import com.example.moneymatterconnector.pipeline.NotificationProcessor
 import com.example.moneymatterconnector.pipeline.RuleDrafter
 import com.example.moneymatterconnector.pipeline.RulePreview
 import com.example.moneymatterconnector.work.SendWork
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -27,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
 data class InstalledApp(val packageName: String, val label: String)
 
@@ -40,10 +45,15 @@ data class SimulationResult(
     val transaction: TransactionRecord?,
 )
 
-class AppViewModel(application: Application) : AndroidViewModel(application) {
-    private val container = (application as MoneyMatterApp).container
-    private val db = container.db
-    val settings = container.settings
+@HiltViewModel
+class AppViewModel @Inject constructor(
+    application: Application,
+    private val db: AppDatabase,
+    val settings: Settings,
+    private val processor: NotificationProcessor,
+    private val drafter: RuleDrafter,
+    private val moneyMatterFactory: MoneyMatterClientFactory,
+) : AndroidViewModel(application) {
 
     val recent = db.notifications().recent()
     val pending = db.transactions().byState(TxState.PENDING_REVIEW)
@@ -156,8 +166,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    private val drafter = RuleDrafter(container)
-
     /** Asks Claude for a rule from an example. Creates nothing; the result is shown for review. */
     suspend fun suggestRule(
         packageName: String,
@@ -210,7 +218,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun testConnection(): String = withContext(Dispatchers.IO) {
         if (!settings.hasServer) return@withContext "Fill in the server, email and password first"
         try {
-            val client = container.moneyMatter()
+            val client = moneyMatterFactory.create()
             client.signIn()
             val accounts = client.accounts()
             val categories = client.categories()
@@ -237,7 +245,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             )
         )
         try {
-            container.processor.process(id)
+            processor.process(id)
         } catch (e: Exception) {
             return@withContext SimulationResult(null, "Failed: ${e.message ?: e.javaClass.simpleName}", null)
         }

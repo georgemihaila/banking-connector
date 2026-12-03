@@ -1,14 +1,14 @@
 package com.example.moneymatterconnector.ui.inbox
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -48,14 +48,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.ui.AppViewModel
-import com.example.moneymatterconnector.ui.components.AppIcon
 import com.example.moneymatterconnector.ui.components.AmountText
+import com.example.moneymatterconnector.ui.components.AppIcon
 import com.example.moneymatterconnector.ui.components.DayHeader
 import com.example.moneymatterconnector.ui.components.EmptyState
 import com.example.moneymatterconnector.ui.components.LocalSnackbarHostState
@@ -74,7 +74,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun InboxScreen(vm: AppViewModel = viewModel()) {
+fun InboxScreen(vm: AppViewModel = hiltViewModel()) {
     val pending by vm.pending.collectAsStateWithLifecycle(initialValue = emptyList())
     val queue by vm.queueCount.collectAsStateWithLifecycle(initialValue = 0)
     val outbox by vm.outbox.collectAsStateWithLifecycle(initialValue = emptyList())

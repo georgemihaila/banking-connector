@@ -1,13 +1,14 @@
 package com.example.moneymatterconnector.pipeline
 
 import android.content.Context
-import com.example.moneymatterconnector.AppContainer
+import com.example.moneymatterconnector.data.AppDatabase
 import com.example.moneymatterconnector.data.CapturedNotification
 import com.example.moneymatterconnector.data.MonitoredApp
 import com.example.moneymatterconnector.data.NotifStatus
 import com.example.moneymatterconnector.data.OutboxItem
 import com.example.moneymatterconnector.data.ParseRule
 import com.example.moneymatterconnector.data.ReviewMode
+import com.example.moneymatterconnector.data.Settings
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxState
 import com.example.moneymatterconnector.data.TxType
@@ -15,7 +16,10 @@ import com.example.moneymatterconnector.domain.Draft
 import com.example.moneymatterconnector.domain.RuleEngine
 import com.example.moneymatterconnector.net.Category
 import com.example.moneymatterconnector.net.Classification
+import com.example.moneymatterconnector.net.ClaudeClassifierFactory
 import com.example.moneymatterconnector.work.SendWork
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
 
 /**
  * Turns one captured notification into transactions:
@@ -25,10 +29,14 @@ import com.example.moneymatterconnector.work.SendWork
  *  4. transfers become two linked transactions: an expense from the source and an income into the destination
  *  5. transactions wait for review or go to the send queue, depending on settings and rule trust
  */
-class NotificationProcessor(private val c: AppContainer, private val context: Context) {
+class NotificationProcessor @Inject constructor(
+    private val db: AppDatabase,
+    private val settings: Settings,
+    private val classifierFactory: ClaudeClassifierFactory,
+    @param:ApplicationContext private val context: Context,
+) {
 
     suspend fun process(notificationId: Long) {
-        val db = c.db
         val n = db.notifications().get(notificationId) ?: return
         val app = db.apps().get(n.packageName)
         if (app == null || !app.enabled) {
@@ -44,7 +52,7 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
                 setResult(n, NotifStatus.IGNORED, "Matched an ignore rule", rule.id, null)
                 return
             }
-            val draft = RuleEngine.draft(groups, rule.type, c.settings.defaultCurrency)
+            val draft = RuleEngine.draft(groups, rule.type, settings.defaultCurrency)
             if (draft == null) {
                 setResult(n, NotifStatus.UNCLASSIFIED, "Rule matched but no amount was found", rule.id, null)
                 return
@@ -54,11 +62,11 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
         }
 
         // No rule matched: ask Claude.
-        if (!c.settings.hasClaude) {
+        if (!settings.hasClaude) {
             setResult(n, NotifStatus.UNCLASSIFIED, "No rule matches and no Claude key is set", null, null)
             return
         }
-        val categories = c.settings.categories
+        val categories = settings.categories
         var result = askClaude(n, categories, hints = "") ?: return
         var problem = regexProblem(result, fullText)
         if (problem != null) {
@@ -107,7 +115,7 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
         val draft = Draft(
             type = type,
             amountMinor = amount,
-            currency = result.currency?.uppercase() ?: c.settings.defaultCurrency,
+            currency = result.currency?.uppercase() ?: settings.defaultCurrency,
             merchant = result.merchant,
             cardLast4 = result.cardLast4?.takeLast(4),
         )
@@ -118,7 +126,7 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
     /** Asks Claude. Returns null after recording the failure when Claude could not answer. */
     private suspend fun askClaude(n: CapturedNotification, categories: List<Category>, hints: String): Classification? =
         try {
-            c.classifier().classify(n.appLabel, n.title, n.text, categories, hints)
+            classifierFactory.create().classify(n.appLabel, n.title, n.text, categories, hints)
         } catch (e: java.io.IOException) {
             throw e // network problem: let WorkManager retry
         } catch (e: Exception) {
@@ -145,8 +153,8 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
         categoryId: String?,
         draft: Draft,
     ) {
-        val source = rule?.accountId ?: app.accountId ?: c.settings.defaultAccountId
-        val windowMs = c.settings.dedupMinutes * 60_000L
+        val source = rule?.accountId ?: app.accountId ?: settings.defaultAccountId
+        val windowMs = settings.dedupMinutes * 60_000L
         val state = stateFor(rule?.trusted ?: false)
 
         if (draft.type == TxType.TRANSFER) {
@@ -162,7 +170,7 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
         val duplicate = findDuplicate(n, draft.type, draft, source, windowMs)
         if (duplicate != null) {
             if (duplicate.merchant == null && draft.merchant != null) {
-                c.db.transactions().setMerchant(duplicate.id, draft.merchant)
+                db.transactions().setMerchant(duplicate.id, draft.merchant)
             }
             setResult(n, NotifStatus.DUPLICATE, "Same payment as transaction #${duplicate.id}", rule?.id, duplicate.id)
             return
@@ -187,7 +195,6 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
         destination: String,
         windowMs: Long,
     ) {
-        val db = c.db
         val alreadyOut = findDuplicate(n, TxType.EXPENSE, draft, source, windowMs)
         if (alreadyOut != null) {
             setResult(n, NotifStatus.DUPLICATE, "Same transfer as transaction #${alreadyOut.id}", ruleId, alreadyOut.id)
@@ -223,7 +230,7 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
 
     /** Non-rejected transactions with the same amount and currency close in time to this notification. */
     private suspend fun similar(n: CapturedNotification, draft: Draft, windowMs: Long): List<TransactionRecord> =
-        c.db.transactions().similar(draft.amountMinor, draft.currency, n.postedAt - windowMs, n.postedAt + windowMs)
+        db.transactions().similar(draft.amountMinor, draft.currency, n.postedAt - windowMs, n.postedAt + windowMs)
 
     private suspend fun insertTx(
         n: CapturedNotification,
@@ -234,7 +241,6 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
         ruleId: Long?,
         state: TxState,
     ): Long {
-        val db = c.db
         val txId = db.transactions().insert(
             TransactionRecord(
                 notificationId = n.id,
@@ -259,11 +265,11 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
     }
 
     private suspend fun link(a: Long, b: Long) {
-        c.db.transactions().setPair(a, b)
-        c.db.transactions().setPair(b, a)
+        db.transactions().setPair(a, b)
+        db.transactions().setPair(b, a)
     }
 
-    private fun stateFor(trusted: Boolean): TxState = when (c.settings.reviewMode) {
+    private fun stateFor(trusted: Boolean): TxState = when (settings.reviewMode) {
         ReviewMode.ALWAYS_REVIEW -> TxState.PENDING_REVIEW
         ReviewMode.ALWAYS_AUTO -> TxState.QUEUED
         ReviewMode.AUTO_TRUSTED -> if (trusted) TxState.QUEUED else TxState.PENDING_REVIEW
@@ -279,7 +285,7 @@ class NotificationProcessor(private val c: AppContainer, private val context: Co
         ruleId: Long?,
         txId: Long?,
     ) {
-        c.db.notifications().setResult(n.id, status, note, ruleId, txId)
+        db.notifications().setResult(n.id, status, note, ruleId, txId)
     }
 
 }

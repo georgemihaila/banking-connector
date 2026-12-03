@@ -1,15 +1,22 @@
 package com.example.moneymatterconnector.pipeline
 
-import com.example.moneymatterconnector.AppContainer
+import com.example.moneymatterconnector.data.AppDatabase
+import com.example.moneymatterconnector.data.Settings
 import com.example.moneymatterconnector.data.TxState
 import com.example.moneymatterconnector.domain.RuleEngine
+import com.example.moneymatterconnector.net.MoneyMatterClientFactory
+import javax.inject.Inject
 import kotlin.math.min
 
 /**
  * Sends queued transactions to MoneyMatter. Failed sends stay in the outbox with an exponential
  * backoff (30 s doubling up to 1 h), so nothing is lost while the server is unreachable.
  */
-class OutboxSender(private val c: AppContainer) {
+class OutboxSender @Inject constructor(
+    private val db: AppDatabase,
+    private val settings: Settings,
+    private val moneyMatterFactory: MoneyMatterClientFactory,
+) {
     private companion object {
         /** MoneyMatter refuses longer notes. */
         const val MAX_NOTE_LENGTH = 1000
@@ -17,7 +24,6 @@ class OutboxSender(private val c: AppContainer) {
 
     /** Returns the number of transactions sent in this pass. */
     suspend fun sendDue(): Int {
-        val db = c.db
         var sent = 0
         val now = System.currentTimeMillis()
         for (item in db.outbox().due(now)) {
@@ -27,11 +33,11 @@ class OutboxSender(private val c: AppContainer) {
                 continue
             }
             try {
-                if (!c.settings.hasServer) error("MoneyMatter server is not configured")
+                if (!settings.hasServer) error("MoneyMatter server is not configured")
                 val accountId = tx.accountId ?: error("No MoneyMatter account is chosen for this app")
-                val client = c.moneyMatter()
-                val tagId = c.settings.autoImportTagId
-                    ?: client.ensureAutoImportTag().also { c.settings.autoImportTagId = it }
+                val client = moneyMatterFactory.create()
+                val tagId = settings.autoImportTagId
+                    ?: client.ensureAutoImportTag().also { settings.autoImportTagId = it }
                 // The note is the original notification text; the location is where the phone was when it arrived.
                 val source = tx.notificationId?.let { db.notifications().get(it) }
                 val note = source

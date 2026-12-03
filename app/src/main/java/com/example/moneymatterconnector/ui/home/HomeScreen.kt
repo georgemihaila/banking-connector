@@ -18,9 +18,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,8 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.CapturedNotification
 import com.example.moneymatterconnector.data.NotifStatus
@@ -67,7 +67,7 @@ import com.example.moneymatterconnector.ui.components.txStateLabel
 /** Overview: listener status, the permissions warning, a summary of what needs you, and recent notifications. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HomeScreen(vm: AppViewModel = viewModel(), onOpenInbox: () -> Unit) {
+fun HomeScreen(vm: AppViewModel = hiltViewModel(), onOpenInbox: () -> Unit) {
     val recent by vm.recent.collectAsStateWithLifecycle(initialValue = emptyList())
     val queue by vm.queueCount.collectAsStateWithLifecycle(initialValue = 0)
     val pending by vm.pending.collectAsStateWithLifecycle(initialValue = emptyList())

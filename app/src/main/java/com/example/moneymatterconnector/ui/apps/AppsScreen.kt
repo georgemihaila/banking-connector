@@ -40,8 +40,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.MonitoredApp
 import com.example.moneymatterconnector.net.Account
@@ -59,7 +59,7 @@ import com.example.moneymatterconnector.ui.components.rowColors
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun AppsScreen(vm: AppViewModel = viewModel()) {
+fun AppsScreen(vm: AppViewModel = hiltViewModel()) {
     val monitored by vm.apps.collectAsStateWithLifecycle(initialValue = emptyList())
     var installed by remember { mutableStateOf<List<InstalledApp>?>(null) } // null while loading
     var query by rememberSaveable { mutableStateOf("") }

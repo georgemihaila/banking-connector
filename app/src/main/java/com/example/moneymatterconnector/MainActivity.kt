@@ -23,17 +23,17 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavHostController
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -43,12 +43,9 @@ import androidx.navigation.toRoute
 import com.example.moneymatterconnector.capture.KeepAliveService
 import com.example.moneymatterconnector.ui.AppViewModel
 import com.example.moneymatterconnector.ui.apps.AppsScreen
+import com.example.moneymatterconnector.ui.components.LocalSnackbarHostState
 import com.example.moneymatterconnector.ui.home.HomeScreen
 import com.example.moneymatterconnector.ui.inbox.InboxScreen
-import com.example.moneymatterconnector.ui.rules.RulesScreen
-import com.example.moneymatterconnector.ui.rules.RuleEditorScreen
-import com.example.moneymatterconnector.ui.settings.SettingsScreen
-import com.example.moneymatterconnector.ui.components.LocalSnackbarHostState
 import com.example.moneymatterconnector.ui.navigation.AppsRoute
 import com.example.moneymatterconnector.ui.navigation.HomeRoute
 import com.example.moneymatterconnector.ui.navigation.InboxRoute
@@ -58,13 +55,18 @@ import com.example.moneymatterconnector.ui.navigation.SettingsClaudeRoute
 import com.example.moneymatterconnector.ui.navigation.SettingsRoute
 import com.example.moneymatterconnector.ui.navigation.SettingsServerRoute
 import com.example.moneymatterconnector.ui.navigation.SimulateRoute
+import com.example.moneymatterconnector.ui.rules.RuleEditorScreen
+import com.example.moneymatterconnector.ui.rules.RulesScreen
 import com.example.moneymatterconnector.ui.settings.ClaudeSettingsScreen
 import com.example.moneymatterconnector.ui.settings.ServerSettingsScreen
+import com.example.moneymatterconnector.ui.settings.SettingsScreen
 import com.example.moneymatterconnector.ui.settings.SimulateScreen
 import com.example.moneymatterconnector.ui.theme.MoneymatterConnectorTheme
 import com.example.moneymatterconnector.work.SendWork
+import dagger.hilt.android.AndroidEntryPoint
 import kotlin.reflect.KClass
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -91,7 +93,7 @@ class MainActivity : ComponentActivity() {
  * Pages opened from a tab are full screen, so the bar is hidden there.
  */
 @Composable
-fun MoneymatterConnectorApp(vm: AppViewModel = viewModel()) {
+fun MoneymatterConnectorApp(vm: AppViewModel = hiltViewModel()) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val destination = entry?.destination

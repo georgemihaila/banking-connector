@@ -4,21 +4,27 @@ import android.app.Notification
 import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import com.example.moneymatterconnector.MoneyMatterApp
+import com.example.moneymatterconnector.data.AppDatabase
 import com.example.moneymatterconnector.data.CapturedNotification
+import com.example.moneymatterconnector.data.Settings
 import com.example.moneymatterconnector.work.ProcessNotificationWorker
-import com.example.moneymatterconnector.capture.KeepAliveService
+import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 /**
  * Stores notifications from the apps you enabled. The callback only saves the row and schedules
  * processing, so the system is never kept waiting.
  */
+@AndroidEntryPoint
 class NotificationCaptureService : NotificationListenerService() {
+    @Inject lateinit var db: AppDatabase
+    @Inject lateinit var settings: Settings
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val locator by lazy { LocationFinder(applicationContext) }
 
@@ -29,13 +35,12 @@ class NotificationCaptureService : NotificationListenerService() {
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
         if (title.isBlank() && text.isBlank()) return
 
-        val container = (application as MoneyMatterApp).container
         val pkg = sbn.packageName
-        container.settings.lastCapturedAt = System.currentTimeMillis()
+        settings.lastCapturedAt = System.currentTimeMillis()
         scope.launch {
-            val app = container.db.apps().get(pkg)
+            val app = db.apps().get(pkg)
             if (app == null || !app.enabled) return@launch
-            val id = container.db.notifications().insert(
+            val id = db.notifications().insert(
                 CapturedNotification(
                     packageName = pkg,
                     appLabel = app.label,
@@ -45,15 +50,14 @@ class NotificationCaptureService : NotificationListenerService() {
                 )
             )
             // Where the phone is now, so the transaction can be tagged with it later. Skipped when unavailable.
-            locator.current()?.let { container.db.notifications().setLocation(id, it.latitude, it.longitude) }
+            locator.current()?.let { db.notifications().setLocation(id, it.latitude, it.longitude) }
             ProcessNotificationWorker.enqueue(applicationContext, id)
         }
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        val container = (application as MoneyMatterApp).container
-        container.settings.lastConnectedAt = System.currentTimeMillis()
+        settings.lastConnectedAt = System.currentTimeMillis()
         KeepAliveService.start(this)
     }
 

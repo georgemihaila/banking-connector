@@ -37,17 +37,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.ParseRule
 import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.domain.RuleEngine
 import com.example.moneymatterconnector.pipeline.RulePreview
 import com.example.moneymatterconnector.ui.AppViewModel
-import com.example.moneymatterconnector.ui.components.PickerField
 import com.example.moneymatterconnector.ui.components.CategoryPickerSheet
 import com.example.moneymatterconnector.ui.components.EmptyState
+import com.example.moneymatterconnector.ui.components.PickerField
 import com.example.moneymatterconnector.ui.components.SubPageScaffold
 import com.example.moneymatterconnector.ui.components.categoryPath
 import com.example.moneymatterconnector.ui.components.txTypeLabel
@@ -61,7 +61,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun RuleEditorScreen(
     ruleId: Long?,
-    vm: AppViewModel = viewModel(),
+    vm: AppViewModel = hiltViewModel(),
     onBack: () -> Unit,
 ) {
     if (ruleId == null) {

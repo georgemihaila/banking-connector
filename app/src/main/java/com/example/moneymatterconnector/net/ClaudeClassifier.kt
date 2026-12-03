@@ -1,16 +1,18 @@
 package com.example.moneymatterconnector.net
 
+import com.example.moneymatterconnector.data.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.addJsonObject
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import javax.inject.Inject
 
 /**
  * Returns the first complete {...} object in [text], skipping braces that appear inside JSON strings
@@ -104,4 +106,12 @@ class ClaudeClassifier(
             Use TRANSFER only for money moved between the user's own accounts (for example to savings or to another bank).
         """.trimIndent()
     }
+}
+
+/** Builds a classifier from the current settings, so a changed key or model applies to the next call. */
+class ClaudeClassifierFactory @Inject constructor(
+    private val http: OkHttpClient,
+    private val settings: Settings,
+) {
+    fun create(): ClaudeClassifier = ClaudeClassifier(http, settings.claudeKey, settings.claudeModel)
 }

@@ -1,31 +1,40 @@
 package com.example.moneymatterconnector.work
 
 import android.content.Context
+import androidx.hilt.work.HiltWorker
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.example.moneymatterconnector.MoneyMatterApp
+import com.example.moneymatterconnector.pipeline.NotificationProcessor
+import com.example.moneymatterconnector.pipeline.OutboxSender
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** Classifies one captured notification. Retries when the network is down (Claude call failed). */
-class ProcessNotificationWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): androidx.work.ListenableWorker.Result {
+@HiltWorker
+class ProcessNotificationWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val processor: NotificationProcessor,
+) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): ListenableWorker.Result {
         val id = inputData.getLong(KEY_ID, -1L)
-        if (id < 0) return androidx.work.ListenableWorker.Result.failure()
-        val container = (applicationContext as MoneyMatterApp).container
+        if (id < 0) return ListenableWorker.Result.failure()
         return try {
-            container.processor.process(id)
-            androidx.work.ListenableWorker.Result.success()
+            processor.process(id)
+            ListenableWorker.Result.success()
         } catch (e: IOException) {
-            androidx.work.ListenableWorker.Result.retry()
+            ListenableWorker.Result.retry()
         }
     }
 
@@ -42,12 +51,16 @@ class ProcessNotificationWorker(context: Context, params: WorkerParameters) : Co
 }
 
 /** Sends the outbox. Runs on demand and every 15 minutes, only when there is a network connection. */
-class SendOutboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): androidx.work.ListenableWorker.Result {
-        val container = (applicationContext as MoneyMatterApp).container
-        container.sender.sendDue()
+@HiltWorker
+class SendOutboxWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val sender: OutboxSender,
+) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): ListenableWorker.Result {
+        sender.sendDue()
         // Failures already have their own backoff in the outbox, so this run always succeeds.
-        return androidx.work.ListenableWorker.Result.success()
+        return ListenableWorker.Result.success()
     }
 }
 

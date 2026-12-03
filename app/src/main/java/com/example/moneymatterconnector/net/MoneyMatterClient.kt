@@ -1,5 +1,6 @@
 package com.example.moneymatterconnector.net
 
+import com.example.moneymatterconnector.data.Settings
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxType
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,7 @@ import okhttp3.Request
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.concurrent.TimeUnit
+import javax.inject.Inject
 
 /**
  * Talks to a MoneyMatter (budget-tracker) instance: email/password sign-in with a session cookie,
@@ -166,4 +168,9 @@ class MoneyMatterClient(
         const val AUTO_IMPORT_TAG = "Auto-imported"
         private const val AUTO_IMPORT_TAG_COLOR = "#6B7280"
     }
+}
+
+/** Builds a client from the current settings, so changed credentials apply to the next call. */
+class MoneyMatterClientFactory @Inject constructor(private val settings: Settings) {
+    fun create(): MoneyMatterClient = MoneyMatterClient(settings.serverUrl, settings.email, settings.password)
 }

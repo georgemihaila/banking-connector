@@ -40,13 +40,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.ReviewMode
 import com.example.moneymatterconnector.net.Account
@@ -54,8 +54,8 @@ import com.example.moneymatterconnector.ui.AppViewModel
 import com.example.moneymatterconnector.ui.components.SectionTitle
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
 import com.example.moneymatterconnector.ui.components.listContentPadding
-import com.example.moneymatterconnector.ui.components.reviewModeLabel
 import com.example.moneymatterconnector.ui.components.rememberResumeKey
+import com.example.moneymatterconnector.ui.components.reviewModeLabel
 import com.example.moneymatterconnector.ui.components.rowColors
 
 private enum class SettingsDialog { DEFAULT_ACCOUNT, REVIEW_MODE, CURRENCY, DEDUP }
@@ -79,7 +79,7 @@ private class SettingsSnapshot(
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    vm: AppViewModel = viewModel(),
+    vm: AppViewModel = hiltViewModel(),
     onOpenServer: () -> Unit,
     onOpenClaude: () -> Unit,
     onOpenSimulate: () -> Unit,

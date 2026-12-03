@@ -39,7 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.Settings
 import com.example.moneymatterconnector.ui.AppViewModel
@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 /** MoneyMatter server address and login. Save keeps the values; Test connection saves them and signs in. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ServerSettingsScreen(vm: AppViewModel = viewModel(), onBack: () -> Unit) {
+fun ServerSettingsScreen(vm: AppViewModel = hiltViewModel(), onBack: () -> Unit) {
     val s = vm.settings
     val scope = rememberCoroutineScope()
     var serverUrl by remember { mutableStateOf(s.serverUrl) }

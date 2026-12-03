@@ -24,7 +24,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.ui.AppViewModel
 import com.example.moneymatterconnector.ui.components.SubPageScaffold
@@ -32,7 +32,7 @@ import com.example.moneymatterconnector.ui.components.SubPageScaffold
 /** The Anthropic key and model used to classify notifications that no rule matches yet. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ClaudeSettingsScreen(vm: AppViewModel = viewModel(), onBack: () -> Unit) {
+fun ClaudeSettingsScreen(vm: AppViewModel = hiltViewModel(), onBack: () -> Unit) {
     val s = vm.settings
     var key by remember { mutableStateOf(s.claudeKey) }
     var model by remember { mutableStateOf(s.claudeModel) }

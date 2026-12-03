@@ -1,10 +1,13 @@
 package com.example.moneymatterconnector.pipeline
 
-import com.example.moneymatterconnector.AppContainer
+import com.example.moneymatterconnector.data.AppDatabase
 import com.example.moneymatterconnector.data.ParseRule
+import com.example.moneymatterconnector.data.Settings
 import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.domain.RuleEngine
+import com.example.moneymatterconnector.net.ClaudeClassifierFactory
 import java.math.BigDecimal
+import javax.inject.Inject
 
 /** A rule proposed by Claude from an example notification. Shown to you before anything is saved. */
 data class RulePreview(
@@ -24,7 +27,11 @@ data class RulePreview(
  * Builds a rule from an example notification using Claude. It never creates a transaction, never
  * queues anything and never sends anything. Saving only stores the rule.
  */
-class RuleDrafter(private val c: AppContainer) {
+class RuleDrafter @Inject constructor(
+    private val db: AppDatabase,
+    private val settings: Settings,
+    private val classifierFactory: ClaudeClassifierFactory,
+) {
 
     suspend fun suggest(
         packageName: String,
@@ -39,10 +46,10 @@ class RuleDrafter(private val c: AppContainer) {
         fun failed(message: String) =
             RulePreview(packageName, null, TxType.IGNORE, categoryId, accountId, "", false, message)
 
-        if (!c.settings.hasClaude) return failed("Add an Anthropic key in Settings first.")
-        val categories = c.settings.categories
+        if (!settings.hasClaude) return failed("Add an Anthropic key in Settings first.")
+        val categories = settings.categories
         val result = try {
-            c.classifier().classify(appLabel, title, example, categories, instructions)
+            classifierFactory.create().classify(appLabel, title, example, categories, instructions)
         } catch (e: Exception) {
             return failed("Claude error: ${e.message?.take(200)}")
         }
@@ -62,7 +69,7 @@ class RuleDrafter(private val c: AppContainer) {
             "Not a transaction. ${result.reason.orEmpty()}".trim()
         } else buildString {
             append(if (type == TxType.INCOME) "Income" else "Expense")
-            amount?.let { append(" of ${formatMinor(it)} ${result.currency ?: c.settings.defaultCurrency}") }
+            amount?.let { append(" of ${formatMinor(it)} ${result.currency ?: settings.defaultCurrency}") }
             result.merchant?.let { append(" at $it") }
             result.cardLast4?.let { append(" (card ••$it)") }
         }
@@ -86,7 +93,7 @@ class RuleDrafter(private val c: AppContainer) {
         val pattern = requireNotNull(p.pattern) { "There is no regex to save" }
         require(p.matchesExample) { "The rule does not match its example" }
         require(p.type != TxType.TRANSFER || p.transferAccountId != null) { "A transfer needs a destination account" }
-        return c.db.rules().insert(
+        return db.rules().insert(
             ParseRule.ai(
                 packageName = p.packageName,
                 pattern = pattern,
