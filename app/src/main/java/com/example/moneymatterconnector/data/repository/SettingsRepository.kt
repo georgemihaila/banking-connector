@@ -50,8 +50,8 @@ class SettingsRepository @Inject constructor(
         .stateIn(scope, SharingStarted.Eagerly, read())
 
     /**
-     * The time of the last captured notification. The capture service saves it for every notification
-     * on the phone, so it gets its own flow instead of forcing a re-read of the whole [state].
+     * The time of the last captured notification. It is saved once per capture, but it still gets its own
+     * flow so that a capture does not force a re-read of the whole [state].
      */
     val lastCapturedAt: StateFlow<Long> = settings.lastCapturedChanges
         .map { settings.lastCapturedAt }

@@ -35,7 +35,7 @@ class Settings(context: Context) {
 
     /**
      * Emits once for every change to a setting, so observers can re-read them. The capture time is
-     * left out: it is saved for every notification on the phone, see [lastCapturedChanges].
+     * left out: it is saved for every captured notification, see [lastCapturedChanges].
      */
     val changes: Flow<Unit> = preferenceChanges { key -> key != KEY_LAST_CAPTURED }
 
@@ -64,7 +64,7 @@ class Settings(context: Context) {
     var reviewMode: ReviewMode by enumPref(KEY_REVIEW, ReviewMode.AUTO_TRUSTED)
     var dedupMinutes: Int by int(KEY_DEDUP, 5)
 
-    /** Time (ms) of the last notification the listener received, for the Home status. */
+    /** Time (ms) of the last notification captured from a monitored app, for the Home status. */
     var lastCapturedAt: Long by long(KEY_LAST_CAPTURED)
 
     /** Time (ms) the listener last connected to the system. */

@@ -36,7 +36,6 @@ class NotificationCaptureService : NotificationListenerService() {
         if (title.isBlank() && text.isBlank()) return
 
         val pkg = sbn.packageName
-        settings.lastCapturedAt = System.currentTimeMillis()
         scope.launch {
             val app = db.apps().get(pkg)
             if (app == null || !app.enabled) return@launch
@@ -49,6 +48,8 @@ class NotificationCaptureService : NotificationListenerService() {
                     postedAt = sbn.postTime,
                 )
             )
+            // Only captured notifications count as a capture. Ongoing notifications from other apps do not.
+            settings.lastCapturedAt = System.currentTimeMillis()
             // Where the phone is now, so the transaction can be tagged with it later. Skipped when unavailable.
             locator.current()?.let { db.notifications().setLocation(id, it.latitude, it.longitude) }
             ProcessNotificationWorker.enqueue(applicationContext, id)

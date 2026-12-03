@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -121,6 +123,14 @@ fun HomeContent(
     // The focused notification is opened once, so dismissing its sheet does not bring it back.
     var focusHandled by remember(focusNotificationId) { mutableStateOf(false) }
 
+    // Relative times are read again every 30 seconds, so "5 min. ago" keeps counting while the page is open.
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(30_000)
+            value = System.currentTimeMillis()
+        }
+    }
+
     LaunchedEffect(focusNotificationId, state.recent) {
         val id = focusNotificationId ?: return@LaunchedEffect
         // The list fills in after the first composition, so wait until it has rows.
@@ -178,7 +188,7 @@ fun HomeContent(
             contentPadding = listContentPadding(padding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item { ListenerStatusRow(listening = state.permissions.listener, lastConnectedAt = state.lastConnectedAt) }
+            item { ListenerStatusRow(listening = state.permissions.listener, lastConnectedAt = state.lastConnectedAt, now = now) }
             item {
                 PermissionsCard(
                     state = state.permissions,
@@ -195,6 +205,7 @@ fun HomeContent(
                     queued = state.queuedCount,
                     lastCapturedAt = state.lastCapturedAt,
                     onWaitingClick = onOpenInbox,
+                    now = now,
                 )
             }
             if (state.recent.isEmpty()) {
@@ -215,6 +226,7 @@ fun HomeContent(
                             tx = n.transactionId?.let { txById[it] },
                             onClick = { selected = n },
                             modifier = Modifier.animateItem(),
+                            now = now,
                         )
                     }
                 }
@@ -224,7 +236,7 @@ fun HomeContent(
 }
 
 @Composable
-private fun ListenerStatusRow(listening: Boolean, lastConnectedAt: Long) {
+private fun ListenerStatusRow(listening: Boolean, lastConnectedAt: Long, now: Long) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -237,7 +249,7 @@ private fun ListenerStatusRow(listening: Boolean, lastConnectedAt: Long) {
         Text(
             text = stringResource(
                 R.string.home_last_connected,
-                relativeTimeOrNever(lastConnectedAt),
+                relativeTimeOrNever(lastConnectedAt, now),
             ),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -246,7 +258,7 @@ private fun ListenerStatusRow(listening: Boolean, lastConnectedAt: Long) {
 }
 
 @Composable
-private fun SummaryCard(waiting: Int, queued: Int, lastCapturedAt: Long, onWaitingClick: () -> Unit) {
+private fun SummaryCard(waiting: Int, queued: Int, lastCapturedAt: Long, onWaitingClick: () -> Unit, now: Long) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -270,7 +282,7 @@ private fun SummaryCard(waiting: Int, queued: Int, lastCapturedAt: Long, onWaiti
                     modifier = Modifier.weight(1f),
                 )
                 StatTile(
-                    value = relativeTimeOrNever(lastCapturedAt),
+                    value = relativeTimeOrNever(lastCapturedAt, now),
                     label = stringResource(R.string.home_last_capture),
                     modifier = Modifier.weight(1f),
                 )
@@ -304,6 +316,7 @@ private fun NotificationRow(
     tx: TransactionRecord?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    now: Long,
 ) {
     CardListItem(
         modifier = modifier,
@@ -317,7 +330,7 @@ private fun NotificationRow(
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 StatusPill(label = notifStatusLabel(n.status), tone = notifStatusTone(n.status))
                 Text(
-                    relativeTime(n.postedAt),
+                    relativeTime(n.postedAt, now),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

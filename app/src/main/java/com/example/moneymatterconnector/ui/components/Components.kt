@@ -241,8 +241,8 @@ fun startOfDay(ms: Long): Long = Calendar.getInstance().run {
 }
 
 /** "5 min ago", "2 hr ago", "Yesterday". Callers handle the never-happened case themselves. */
-fun relativeTime(ms: Long): String =
-    DateUtils.getRelativeTimeSpanString(ms, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
+fun relativeTime(ms: Long, now: Long = System.currentTimeMillis()): String =
+    DateUtils.getRelativeTimeSpanString(ms, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
 
 /** Clock time for a row, e.g. "14:05" or "3 Dec 14:05" depending on the locale. */
 fun shortDateTime(ms: Long): String =
@@ -283,4 +283,5 @@ fun merchantLabel(tx: TransactionRecord?): String = tx?.merchant ?: stringResour
 
 /** A relative time, or "Never" when [ms] is 0, meaning nothing has happened yet. */
 @Composable
-fun relativeTimeOrNever(ms: Long): String = if (ms == 0L) stringResource(R.string.time_never) else relativeTime(ms)
+fun relativeTimeOrNever(ms: Long, now: Long = System.currentTimeMillis()): String =
+    if (ms == 0L) stringResource(R.string.time_never) else relativeTime(ms, now)
