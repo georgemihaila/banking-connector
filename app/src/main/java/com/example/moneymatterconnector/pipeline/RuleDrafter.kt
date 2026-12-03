@@ -6,6 +6,7 @@ import com.example.moneymatterconnector.data.Settings
 import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.domain.RuleEngine
 import com.example.moneymatterconnector.net.ClaudeClassifierFactory
+import com.example.moneymatterconnector.net.ClaudePrompts
 import java.math.BigDecimal
 import javax.inject.Inject
 
@@ -52,8 +53,12 @@ class RuleDrafter @Inject constructor(
 
         if (!settings.hasClaude) return failed("Add an Anthropic key in Settings first.")
         val categories = settings.categories
+        // With a category chosen, the regex must name the merchant, so Claude is told to do that for this rule.
+        val hints = listOf(instructions, if (categoryId != null) ClaudePrompts.MERCHANT_IN_REGEX else "")
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
         val result = try {
-            classifierFactory.create().classify(appLabel, title, example, categories, instructions)
+            classifierFactory.create().classify(appLabel, title, example, categories, hints)
         } catch (e: Exception) {
             return failed("Claude error: ${e.message?.take(200)}")
         }

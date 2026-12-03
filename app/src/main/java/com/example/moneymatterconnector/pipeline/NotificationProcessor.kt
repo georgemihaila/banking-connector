@@ -17,6 +17,7 @@ import com.example.moneymatterconnector.domain.RuleEngine
 import com.example.moneymatterconnector.net.Category
 import com.example.moneymatterconnector.net.Classification
 import com.example.moneymatterconnector.net.ClaudeClassifierFactory
+import com.example.moneymatterconnector.net.ClaudePrompts
 import com.example.moneymatterconnector.work.SendWork
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -67,7 +68,7 @@ class NotificationProcessor @Inject constructor(
             return
         }
         val categories = settings.categories
-        var result = askClaude(n, categories, hints = "") ?: return
+        var result = askClaude(n, categories, hints = ClaudePrompts.MERCHANT_IN_REGEX) ?: return
         var problem = regexProblem(result, fullText)
         if (problem != null) {
             // The regex Claude gave cannot be used locally. Ask once more and say why, so that the next
@@ -75,8 +76,11 @@ class NotificationProcessor @Inject constructor(
             result = askClaude(
                 n,
                 categories,
-                hints = "Your previous answer was rejected because $problem. Give a corrected regular expression " +
-                    "that matches this notification and captures its amount.",
+                hints = listOf(
+                    ClaudePrompts.MERCHANT_IN_REGEX,
+                    "Your previous answer was rejected because $problem. Give a corrected regular expression " +
+                        "that matches this notification and captures its amount.",
+                ).joinToString(" "),
             ) ?: return
             problem = regexProblem(result, fullText)
         }
