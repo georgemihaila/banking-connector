@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -71,6 +72,7 @@ fun SettingsScreen(
     onOpenDestinations: () -> Unit,
     onOpenClaude: () -> Unit,
     onOpenSimulate: () -> Unit,
+    onOpenBackup: () -> Unit,
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -84,6 +86,7 @@ fun SettingsScreen(
         onOpenDestinations = onOpenDestinations,
         onOpenClaude = onOpenClaude,
         onOpenSimulate = onOpenSimulate,
+        onOpenBackup = onOpenBackup,
         onSetDefaultAccount = vm::setDefaultAccount,
         onSetReviewMode = vm::setReviewMode,
         onSetCurrency = vm::setDefaultCurrency,
@@ -102,6 +105,7 @@ fun SettingsContent(
     onOpenDestinations: () -> Unit,
     onOpenClaude: () -> Unit,
     onOpenSimulate: () -> Unit,
+    onOpenBackup: () -> Unit,
     onSetDefaultAccount: (String?) -> Unit,
     onSetReviewMode: (ReviewMode) -> Unit,
     onSetCurrency: (String) -> Unit,
@@ -250,6 +254,16 @@ fun SettingsContent(
                     title = stringResource(R.string.settings_simulate),
                     supporting = stringResource(R.string.settings_simulate_supporting),
                     onClick = onOpenSimulate,
+                )
+            }
+
+            item { SectionTitle(stringResource(R.string.settings_group_data)) }
+            item {
+                SettingsRow(
+                    icon = Icons.Filled.Backup,
+                    title = stringResource(R.string.settings_backup),
+                    supporting = stringResource(R.string.settings_backup_supporting),
+                    onClick = onOpenBackup,
                 )
             }
 
