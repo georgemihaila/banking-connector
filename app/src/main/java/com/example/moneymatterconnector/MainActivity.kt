@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -58,6 +58,9 @@ import com.example.moneymatterconnector.ui.destinations.DestinationSettingsScree
 import com.example.moneymatterconnector.ui.destinations.DestinationsScreen
 import com.example.moneymatterconnector.ui.home.HomeScreen
 import com.example.moneymatterconnector.ui.outbox.OutboxScreen
+import com.example.moneymatterconnector.ui.lock.AppLockGate
+import com.example.moneymatterconnector.ui.lock.AppLockSettingsScreen
+import com.example.moneymatterconnector.ui.navigation.AppLockSettingsRoute
 import com.example.moneymatterconnector.ui.navigation.AppsRoute
 import com.example.moneymatterconnector.ui.navigation.DestinationSettingsRoute
 import com.example.moneymatterconnector.ui.navigation.DestinationsRoute
@@ -82,7 +85,7 @@ import kotlin.reflect.KClass
 class OpenRequest(val notificationId: Long)
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -102,10 +105,12 @@ class MainActivity : ComponentActivity() {
         SendWork.schedulePeriodic(this)
         setContent {
             MoneymatterConnectorTheme {
-                MoneymatterConnectorApp(
-                    openRequest = openRequest.value,
-                    onOpenHandled = { openRequest.value = null },
-                )
+                AppLockGate {
+                    MoneymatterConnectorApp(
+                        openRequest = openRequest.value,
+                        onOpenHandled = { openRequest.value = null },
+                    )
+                }
             }
         }
     }
@@ -197,6 +202,7 @@ fun MoneymatterConnectorApp(
                         onOpenClaude = { nav.navigate(SettingsClaudeRoute) },
                         onOpenSimulate = { nav.navigate(SimulateRoute) },
                         onOpenBackup = { nav.navigate(BackupRoute) },
+                        onOpenAppLock = { nav.navigate(AppLockSettingsRoute) },
                     )
                 }
                 composable<BackupRoute> {
@@ -217,6 +223,7 @@ fun MoneymatterConnectorApp(
                 }
                 composable<DestinationSettingsRoute> { DestinationSettingsScreen(onBack = { nav.popBackStack() }) }
                 composable<SettingsClaudeRoute> { ClaudeSettingsScreen(onBack = { nav.popBackStack() }) }
+                composable<AppLockSettingsRoute> { AppLockSettingsScreen(onBack = { nav.popBackStack() }) }
                 composable<SimulateRoute> { SimulateScreen(onBack = { nav.popBackStack() }) }
             }
         }

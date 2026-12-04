@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
@@ -55,12 +56,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.ReviewMode
 import com.example.moneymatterconnector.data.repository.ServerStatus
+import com.example.moneymatterconnector.security.AppLockMode
 import com.example.moneymatterconnector.ui.components.SectionTitle
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
 import com.example.moneymatterconnector.ui.components.listContentPadding
 import com.example.moneymatterconnector.ui.components.nameOf
 import com.example.moneymatterconnector.ui.components.rememberResumeKey
 import com.example.moneymatterconnector.ui.components.reviewModeLabel
+import com.example.moneymatterconnector.ui.lock.AppLockViewModel
+import com.example.moneymatterconnector.ui.lock.label
 
 private enum class SettingsDialog { DEFAULT_ACCOUNT, REVIEW_MODE, CURRENCY, DEDUP }
 
@@ -74,12 +78,15 @@ private const val SOURCE_URL = "https://github.com/georgemihaila/moneymatter-con
 @Composable
 fun SettingsScreen(
     vm: SettingsViewModel = hiltViewModel(),
+    lockVm: AppLockViewModel = hiltViewModel(),
     onOpenDestinations: () -> Unit,
     onOpenClaude: () -> Unit,
     onOpenSimulate: () -> Unit,
     onOpenBackup: () -> Unit,
+    onOpenAppLock: () -> Unit,
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val lockState by lockVm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resume = rememberResumeKey()
     LaunchedEffect(resume) { vm.onResume() }
@@ -88,10 +95,12 @@ fun SettingsScreen(
     SettingsContent(
         state = state,
         appVersion = appVersion,
+        appLockMode = lockState.mode,
         onOpenDestinations = onOpenDestinations,
         onOpenClaude = onOpenClaude,
         onOpenSimulate = onOpenSimulate,
         onOpenBackup = onOpenBackup,
+        onOpenAppLock = onOpenAppLock,
         onSetDefaultAccount = vm::setDefaultAccount,
         onSetReviewMode = vm::setReviewMode,
         onSetCurrency = vm::setDefaultCurrency,
@@ -107,10 +116,12 @@ fun SettingsScreen(
 fun SettingsContent(
     state: SettingsUiState,
     appVersion: String,
+    appLockMode: AppLockMode,
     onOpenDestinations: () -> Unit,
     onOpenClaude: () -> Unit,
     onOpenSimulate: () -> Unit,
     onOpenBackup: () -> Unit,
+    onOpenAppLock: () -> Unit,
     onSetDefaultAccount: (String?) -> Unit,
     onSetReviewMode: (ReviewMode) -> Unit,
     onSetCurrency: (String) -> Unit,
@@ -232,6 +243,14 @@ fun SettingsContent(
             }
 
             item { SectionTitle(stringResource(R.string.settings_group_system)) }
+            item {
+                SettingsRow(
+                    icon = Icons.Filled.Lock,
+                    title = stringResource(R.string.app_lock_title),
+                    supporting = appLockMode.label(),
+                    onClick = onOpenAppLock,
+                )
+            }
             item {
                 SettingsRow(
                     icon = Icons.Filled.Notifications,
