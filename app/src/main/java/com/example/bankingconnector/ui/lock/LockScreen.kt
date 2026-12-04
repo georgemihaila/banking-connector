@@ -120,7 +120,7 @@ fun LockScreen(
             verticalArrangement = Arrangement.Center,
         ) {
             Image(
-                painter = painterResource(R.drawable.ic_launcher_foreground),
+                painter = painterResource(R.drawable.app_logo),
                 contentDescription = null,
                 modifier = Modifier.size(72.dp),
             )

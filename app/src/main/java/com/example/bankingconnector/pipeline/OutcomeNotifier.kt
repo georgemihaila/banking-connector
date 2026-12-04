@@ -64,7 +64,7 @@ class OutcomeNotifier @Inject constructor(
 
         val open = openIntent(tag, id, openNotificationId)
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_home)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(outcome.title)
             .setContentText(outcome.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(outcome.text))

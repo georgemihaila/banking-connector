@@ -97,7 +97,7 @@ fun SetupWizardScreen(
     SetupWizardContent(
         state = state,
         biometricAvailable = biometricAvailable,
-        painter = painterResource(R.drawable.ic_launcher_foreground),
+        painter = painterResource(R.drawable.app_logo),
         onStart = vm::next,
         onRestore = onRestore,
         onBack = { vm.back() },
@@ -274,7 +274,7 @@ private fun SetupDestinationPreview() {
         SetupWizardContent(
             state = previewState,
             biometricAvailable = true,
-            painter = painterResource(R.drawable.ic_launcher_foreground),
+            painter = painterResource(R.drawable.app_logo),
             onStart = {}, onRestore = {}, onBack = {}, onNext = {}, onSkip = {},
             onPickDestination = {}, onOpenListenerSettings = {}, onRequestNotifications = {},
             onOpenBatterySettings = {}, onRequestLocation = {}, onOpenAppSettings = {},
@@ -292,7 +292,7 @@ private fun SetupWelcomePreview() {
         SetupWizardContent(
             state = SetupUiState(),
             biometricAvailable = true,
-            painter = painterResource(R.drawable.ic_launcher_foreground),
+            painter = painterResource(R.drawable.app_logo),
             onStart = {}, onRestore = {}, onBack = {}, onNext = {}, onSkip = {},
             onPickDestination = {}, onOpenListenerSettings = {}, onRequestNotifications = {},
             onOpenBatterySettings = {}, onRequestLocation = {}, onOpenAppSettings = {},
@@ -310,7 +310,7 @@ private fun SetupPermissionsPreview() {
         SetupWizardContent(
             state = previewState.copy(step = SetupStep.PERMISSIONS),
             biometricAvailable = true,
-            painter = painterResource(R.drawable.ic_launcher_foreground),
+            painter = painterResource(R.drawable.app_logo),
             onStart = {}, onRestore = {}, onBack = {}, onNext = {}, onSkip = {},
             onPickDestination = {}, onOpenListenerSettings = {}, onRequestNotifications = {},
             onOpenBatterySettings = {}, onRequestLocation = {}, onOpenAppSettings = {},
