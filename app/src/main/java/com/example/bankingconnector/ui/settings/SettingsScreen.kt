@@ -67,6 +67,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.bankingconnector.R
 import com.example.bankingconnector.data.ReviewMode
+import com.example.bankingconnector.data.ThemeMode
+import androidx.compose.material.icons.filled.DarkMode
 import com.example.bankingconnector.data.repository.ServerStatus
 import com.example.bankingconnector.security.AppLockMode
 import com.example.bankingconnector.ui.components.SectionTitle
@@ -78,7 +80,7 @@ import com.example.bankingconnector.ui.components.reviewModeLabel
 import com.example.bankingconnector.ui.lock.AppLockViewModel
 import com.example.bankingconnector.ui.lock.label
 
-private enum class SettingsDialog { DEFAULT_ACCOUNT, REVIEW_MODE, CURRENCY, DEDUP }
+private enum class SettingsDialog { DEFAULT_ACCOUNT, REVIEW_MODE, CURRENCY, DEDUP, THEME }
 
 /** Project page opened from the About section. */
 private const val SOURCE_URL = "https://github.com/georgemihaila/banking-connector"
@@ -120,6 +122,7 @@ fun SettingsScreen(
         onSetCurrency = vm::setDefaultCurrency,
         onSetDedupMinutes = vm::setDedupMinutes,
         onSetWallpaperColors = vm::setWallpaperColors,
+        onSetThemeMode = vm::setThemeMode,
         onOpenListenerSettings = { context.startActivity(vm.listenerSettingsIntent()) },
         onOpenBatterySettings = { context.startActivity(vm.batteryIntent()) },
     )
@@ -163,6 +166,7 @@ fun SettingsContent(
     onSetCurrency: (String) -> Unit,
     onSetDedupMinutes: (Int) -> Unit,
     onSetWallpaperColors: (Boolean) -> Unit,
+    onSetThemeMode: (ThemeMode) -> Unit,
     onOpenListenerSettings: () -> Unit,
     onOpenBatterySettings: () -> Unit,
 ) {
@@ -179,6 +183,16 @@ fun SettingsContent(
             selected = state.defaultAccountId,
             onSelect = {
                 onSetDefaultAccount(it)
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        SettingsDialog.THEME -> ChoiceDialog(
+            title = stringResource(R.string.settings_theme),
+            options = ThemeMode.entries.map { it to themeModeLabel(it) },
+            selected = state.themeMode,
+            onSelect = {
+                onSetThemeMode(it)
                 dialog = null
             },
             onDismiss = { dialog = null },
@@ -223,6 +237,12 @@ fun SettingsContent(
         SettingsSectionSpec(
             stringResource(R.string.settings_group_appearance),
             listOf(
+                SettingsRowSpec(
+                    title = stringResource(R.string.settings_theme),
+                    icon = Icons.Filled.DarkMode,
+                    value = themeModeLabel(state.themeMode),
+                    onClick = { dialog = SettingsDialog.THEME },
+                ),
                 SettingsRowSpec(
                     title = stringResource(R.string.settings_wallpaper_colors),
                     icon = Icons.Filled.Palette,
@@ -373,6 +393,17 @@ fun SettingsContent(
         }
     }
 }
+
+/** The name of a theme choice, as shown in the Theme row and its dialog. */
+@Composable
+private fun themeModeLabel(mode: ThemeMode): String = stringResource(
+    when (mode) {
+        ThemeMode.SYSTEM -> R.string.settings_theme_system
+        ThemeMode.LIGHT -> R.string.settings_theme_light
+        ThemeMode.DARK -> R.string.settings_theme_dark
+        ThemeMode.OLED -> R.string.settings_theme_oled
+    },
+)
 
 /** The app's logo, name and version, at the foot of the settings list. */
 @Composable

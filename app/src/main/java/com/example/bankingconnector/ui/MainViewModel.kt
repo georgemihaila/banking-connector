@@ -3,6 +3,7 @@ package com.example.bankingconnector.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.bankingconnector.data.TxState
+import com.example.bankingconnector.data.ThemeMode
 import com.example.bankingconnector.data.repository.SettingsRepository
 import com.example.bankingconnector.data.repository.SetupRepository
 import com.example.bankingconnector.data.repository.TransactionRepository
@@ -29,6 +30,11 @@ class MainViewModel @Inject constructor(
     val wallpaperColors: StateFlow<Boolean> = settings.state
         .map { it.wallpaperColors }
         .stateIn(viewModelScope, SharingStarted.Eagerly, settings.state.value.wallpaperColors)
+
+    /** The chosen theme: light, dark, dark with black (OLED), or following the system. */
+    val themeMode: StateFlow<ThemeMode> = settings.state
+        .map { it.themeMode }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, settings.state.value.themeMode)
 
     /**
      * Whether the first-run setup is finished. Null until it has been read, so the app picks its start screen once:

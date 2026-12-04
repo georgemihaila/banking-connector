@@ -30,6 +30,9 @@ import kotlin.reflect.KProperty
 
 enum class ReviewMode { AUTO_TRUSTED, ALWAYS_REVIEW, ALWAYS_AUTO }
 
+/** The app's colour theme. [SYSTEM] follows the phone's light or dark setting; [OLED] is dark with pure black. */
+enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED }
+
 /**
  * All settings live in encrypted shared preferences: the Claude key, the app's own options, and per destination
  * (see [DestinationSettings]) the saved credentials, cached catalog, default account and memo.
@@ -84,6 +87,9 @@ class Settings(context: Context) : DestinationSettings {
 
     /** Whether the colours come from the wallpaper (Android 12 and later). Off uses the app's own palette. */
     var wallpaperColors: Boolean by bool(KEY_WALLPAPER_COLORS, false)
+
+    /** Light, dark, or dark with pure black (OLED). Follows the system until changed. */
+    var themeMode: ThemeMode by enumPref(KEY_THEME_MODE, ThemeMode.SYSTEM)
 
     /** Time (ms) of the last notification captured from a monitored app, for the Home status. */
     var lastCapturedAt: Long by long(KEY_LAST_CAPTURED)
@@ -307,6 +313,7 @@ class Settings(context: Context) : DestinationSettings {
         private const val KEY_REVIEW = "review_mode"
         private const val KEY_DEDUP = "dedup_minutes"
         private const val KEY_WALLPAPER_COLORS = "wallpaper_colors"
+        private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_LAST_CAPTURED = "last_captured"
         private const val KEY_LAST_CONNECTED = "last_connected"
         private const val KEY_INSTALL_ID = "install_id"

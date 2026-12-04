@@ -89,6 +89,9 @@ import com.example.bankingconnector.ui.settings.ClaudeSettingsScreen
 import com.example.bankingconnector.ui.settings.SettingsScreen
 import com.example.bankingconnector.ui.settings.SimulateScreen
 import com.example.bankingconnector.ui.theme.BankingConnectorTheme
+import com.example.bankingconnector.ui.theme.isDarkTheme
+import com.example.bankingconnector.data.ThemeMode
+import androidx.compose.foundation.isSystemInDarkTheme
 import com.example.bankingconnector.work.SendWork
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.reflect.KClass
@@ -120,7 +123,12 @@ class MainActivity : FragmentActivity() {
         setContent {
             val main: MainViewModel = hiltViewModel()
             val wallpaperColors by main.wallpaperColors.collectAsStateWithLifecycle()
-            BankingConnectorTheme(wallpaperColors = wallpaperColors) {
+            val themeMode by main.themeMode.collectAsStateWithLifecycle()
+            BankingConnectorTheme(
+                darkTheme = isDarkTheme(themeMode, isSystemInDarkTheme()),
+                oled = themeMode == ThemeMode.OLED,
+                wallpaperColors = wallpaperColors,
+            ) {
                 AppLockGate {
                     BankingConnectorApp(
                         openRequest = openRequest.value,

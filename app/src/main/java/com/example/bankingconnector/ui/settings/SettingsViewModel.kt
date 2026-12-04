@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.bankingconnector.data.ReviewMode
+import com.example.bankingconnector.data.ThemeMode
 import com.example.bankingconnector.data.repository.DestinationStatusRepository
 import com.example.bankingconnector.data.repository.DeviceStatus
 import com.example.bankingconnector.data.repository.ServerStatus
@@ -39,6 +40,7 @@ data class SettingsUiState(
     val listening: Boolean,
     val batteryOk: Boolean,
     val wallpaperColors: Boolean,
+    val themeMode: ThemeMode,
 )
 
 private class DeviceState(val listening: Boolean, val batteryOk: Boolean)
@@ -59,6 +61,7 @@ private fun uiStateOf(s: SettingsSnapshot, d: DeviceState, name: String, status:
     listening = d.listening,
     batteryOk = d.batteryOk,
     wallpaperColors = s.wallpaperColors,
+    themeMode = s.themeMode,
 )
 
 @HiltViewModel
@@ -94,4 +97,5 @@ class SettingsViewModel @Inject constructor(
     fun setDefaultCurrency(currency: String) = settings.setDefaultCurrency(currency)
     fun setDedupMinutes(minutes: Int) = settings.setDedupMinutes(minutes)
     fun setWallpaperColors(enabled: Boolean) = settings.setWallpaperColors(enabled)
+    fun setThemeMode(mode: ThemeMode) = settings.setThemeMode(mode)
 }

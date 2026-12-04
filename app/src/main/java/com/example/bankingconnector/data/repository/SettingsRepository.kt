@@ -1,6 +1,7 @@
 package com.example.bankingconnector.data.repository
 
 import com.example.bankingconnector.data.ReviewMode
+import com.example.bankingconnector.data.ThemeMode
 import com.example.bankingconnector.data.Settings
 import com.example.bankingconnector.destination.Catalog
 import com.example.bankingconnector.destination.DestinationRegistry
@@ -39,6 +40,7 @@ data class SettingsSnapshot(
     val dedupMinutes: Int,
     /** Whether the colours come from the wallpaper instead of the app's palette. */
     val wallpaperColors: Boolean,
+    val themeMode: ThemeMode,
     val lastConnectedAt: Long,
     val activeCatalog: Catalog,
 ) {
@@ -105,6 +107,10 @@ class SettingsRepository @Inject constructor(
         settings.wallpaperColors = enabled
     }
 
+    fun setThemeMode(mode: ThemeMode) {
+        settings.themeMode = mode
+    }
+
     private fun read(): SettingsSnapshot {
         val active = settings.activeDestination
         return SettingsSnapshot(
@@ -120,6 +126,7 @@ class SettingsRepository @Inject constructor(
             reviewMode = settings.reviewMode,
             dedupMinutes = settings.dedupMinutes,
             wallpaperColors = settings.wallpaperColors,
+            themeMode = settings.themeMode,
             lastConnectedAt = settings.lastConnectedAt,
             activeCatalog = settings.catalog(active),
         )
