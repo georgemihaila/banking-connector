@@ -21,15 +21,19 @@ class KeepAliveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        val channel = NotificationChannel(CHANNEL_ID, "Background listening", NotificationManager.IMPORTANCE_LOW)
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            getString(R.string.keep_alive_channel),
+            NotificationManager.IMPORTANCE_LOW,
+        )
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_home)
-            .setContentTitle("MoneyMatter Connector")
-            .setContentText("Listening for expense notifications")
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.keep_alive_text))
             .setOngoing(true)
             .setSilent(true)
             .build()
