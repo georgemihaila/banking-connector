@@ -200,6 +200,8 @@ private fun FieldInput(
             )
             if (hint != null) MutedText(hint)
         }
+        // Drawn by the provider's custom section, if it has one.
+        FieldKind.HIDDEN -> Unit
         FieldKind.REMOTE_CHOICE -> {
             val choices = state.choices[field.key].orEmpty()
             PickerField(

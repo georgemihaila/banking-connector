@@ -16,6 +16,12 @@ enum class FieldKind {
 
     /** A choice whose options come from the service, see [DestinationProvider.options]. */
     REMOTE_CHOICE,
+
+    /**
+     * Saved with the other values but not drawn by the generic form. The provider's [DestinationProvider.CustomSection]
+     * sets it, for example a file address picked with a file picker. Still required when [ConfigField.required] is true.
+     */
+    HIDDEN,
 }
 
 /**
@@ -48,6 +54,12 @@ interface DestinationProvider {
 
     /** The options for a [FieldKind.REMOTE_CHOICE] field, from the credentials typed so far. */
     suspend fun options(key: String, values: Map<String, String>): List<Choice> = emptyList()
+
+    /**
+     * The accounts and categories of a destination with no remote catalog, read from the saved values without any
+     * network call. Saving the form writes this to the catalog cache, so the pickers update without Test connection.
+     */
+    fun localCatalog(values: Map<String, String>): Catalog = Catalog.EMPTY
 
     /** A slot for custom UI, such as a sign-in button or a file picker. Shown below the generic fields. */
     @Composable
