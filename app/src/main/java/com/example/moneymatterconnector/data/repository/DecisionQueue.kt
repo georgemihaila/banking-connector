@@ -28,7 +28,7 @@ class DecisionQueue @Inject constructor(
     private val undecided = LinkedHashMap<Long, PendingDecision>()
     private val _hiddenIds = MutableStateFlow<Set<Long>>(emptySet())
 
-    /** Transactions with a decision still inside its undo window. The inbox hides them meanwhile. */
+    /** Transactions with a decision still inside its undo window. The outbox hides them meanwhile. */
     val hiddenIds: StateFlow<Set<Long>> = _hiddenIds.asStateFlow()
 
     /**

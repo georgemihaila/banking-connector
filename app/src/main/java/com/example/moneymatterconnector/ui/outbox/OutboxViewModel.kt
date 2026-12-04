@@ -1,4 +1,4 @@
-package com.example.moneymatterconnector.ui.inbox
+package com.example.moneymatterconnector.ui.outbox
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,6 +10,7 @@ import com.example.moneymatterconnector.data.repository.DecisionQueue
 import com.example.moneymatterconnector.data.repository.RuleRepository
 import com.example.moneymatterconnector.data.repository.SettingsRepository
 import com.example.moneymatterconnector.data.repository.TransactionRepository
+import com.example.moneymatterconnector.destination.Catalog
 import com.example.moneymatterconnector.net.Category
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,8 +20,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** What the Inbox shows: the three lists, their counts, and the names needed to label them. */
-data class InboxUiState(
+/** What the Outbox shows: the three lists, their counts, and the names needed to label them. */
+data class OutboxUiState(
     /** Transactions waiting for review, without the ones swiped away and still inside their undo window. */
     val pending: List<TransactionRecord> = emptyList(),
     /** The app that produced each pending transaction, for its icon. */
@@ -32,8 +33,16 @@ data class InboxUiState(
     val categories: List<Category> = emptyList(),
 )
 
+/** Facts for a transaction's record sheet that are read when the sheet opens, not kept in [OutboxUiState]. */
+data class RecordDetails(
+    /** The notification the transaction came from, if it is still stored. */
+    val source: CapturedNotification? = null,
+    /** The accounts and categories of the destination the transaction went to. */
+    val catalog: Catalog = Catalog.EMPTY,
+)
+
 @HiltViewModel
-class InboxViewModel @Inject constructor(
+class OutboxViewModel @Inject constructor(
     private val transactions: TransactionRepository,
     private val settings: SettingsRepository,
     private val decisions: DecisionQueue,
@@ -70,9 +79,9 @@ class InboxViewModel @Inject constructor(
         decisions.hiddenIds,
     ) { recent, rules, s, hidden -> Lookups(recent, rules, s.categories, hidden) }
 
-    val uiState: StateFlow<InboxUiState> = combine(ledger, lookups) { l, k ->
+    val uiState: StateFlow<OutboxUiState> = combine(ledger, lookups) { l, k ->
         val visible = l.pending.filter { it.id !in k.hidden }
-        InboxUiState(
+        OutboxUiState(
             pending = visible,
             // The app icon comes from the notification that made the transaction, or from its rule.
             appPackageByTx = visible.mapNotNull { tx ->
@@ -86,7 +95,7 @@ class InboxViewModel @Inject constructor(
             transactionsById = l.all.associateBy { it.id },
             categories = k.categories,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InboxUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OutboxUiState())
 
     /** Changes a pending transaction's category, and the category of the rule that made it, if it has one. */
     fun onSetCategory(tx: TransactionRecord, categoryId: String?) = viewModelScope.launch {
@@ -100,4 +109,10 @@ class InboxViewModel @Inject constructor(
     /** A swipe: committed after the undo window unless [onUndo] is called first. */
     fun onSwipe(tx: TransactionRecord, approve: Boolean) = decisions.decide(tx, approve)
     fun onUndo(txId: Long) = decisions.undo(txId)
+
+    /** Read when a record sheet opens: the notification behind the transaction and its destination's catalog. */
+    suspend fun recordDetails(tx: TransactionRecord): RecordDetails = RecordDetails(
+        source = tx.notificationId?.let { transactions.notification(it) },
+        catalog = settings.catalogFor(tx.destination),
+    )
 }

@@ -83,6 +83,10 @@ class TransactionRepository @Inject constructor(
     suspend fun transactionForNotification(notificationId: Long): TransactionRecord? =
         notifications.get(notificationId)?.transactionId?.let { transactions.get(it) }
 
+    /** A captured notification by id, from the stored history. Read off the main thread. */
+    suspend fun notification(notificationId: Long): CapturedNotification? =
+        withContext(Dispatchers.IO) { notifications.get(notificationId) }
+
     /** Makes every failed send due at once and asks for the queue to run. */
     suspend fun retryQueue() {
         outbox.makeAllDue()
