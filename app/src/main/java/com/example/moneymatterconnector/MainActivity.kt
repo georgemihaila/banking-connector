@@ -70,7 +70,10 @@ import com.example.moneymatterconnector.ui.navigation.RuleEditorRoute
 import com.example.moneymatterconnector.ui.navigation.RulesRoute
 import com.example.moneymatterconnector.ui.navigation.SettingsClaudeRoute
 import com.example.moneymatterconnector.ui.navigation.SettingsRoute
+import com.example.moneymatterconnector.ui.navigation.SetupRestoreRoute
+import com.example.moneymatterconnector.ui.navigation.SetupRoute
 import com.example.moneymatterconnector.ui.navigation.SimulateRoute
+import com.example.moneymatterconnector.ui.setup.SetupWizardScreen
 import com.example.moneymatterconnector.ui.rules.RuleEditorScreen
 import com.example.moneymatterconnector.ui.rules.RulesScreen
 import com.example.moneymatterconnector.ui.settings.ClaudeSettingsScreen
@@ -128,14 +131,33 @@ class MainActivity : FragmentActivity() {
 }
 
 /**
- * Root of the app. The five tabs sit in a bottom bar on phones and in a rail on wide screens.
- * Pages opened from a tab are full screen, so the bar is hidden there.
+ * Root of the app. Until the first-run setup is finished the setup wizard is the start screen; after that it is the
+ * Home tab. The five tabs sit in a bottom bar on phones and in a rail on wide screens. Pages opened from a tab are full
+ * screen, so the bar is hidden there.
  */
 @Composable
 fun MoneymatterConnectorApp(
     vm: MainViewModel = hiltViewModel(),
     openRequest: OpenRequest? = null,
     onOpenHandled: () -> Unit = {},
+) {
+    val setupCompleted by vm.setupCompleted.collectAsStateWithLifecycle()
+    // Waits for the first read, so the start screen is chosen once and the tabs do not flash before the wizard.
+    val completed = setupCompleted ?: return
+    MoneymatterConnectorNavigation(
+        vm = vm,
+        startAtSetup = !completed,
+        openRequest = openRequest,
+        onOpenHandled = onOpenHandled,
+    )
+}
+
+@Composable
+private fun MoneymatterConnectorNavigation(
+    vm: MainViewModel,
+    startAtSetup: Boolean,
+    openRequest: OpenRequest?,
+    onOpenHandled: () -> Unit,
 ) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -179,7 +201,7 @@ fun MoneymatterConnectorApp(
                 NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
             },
         ) {
-            NavHost(navController = nav, startDestination = HomeRoute()) {
+            NavHost(navController = nav, startDestination = if (startAtSetup) SetupRoute() else HomeRoute()) {
                 composable<HomeRoute> { entry ->
                     HomeScreen(
                         onOpenOutbox = { nav.openTopLevel(TopLevelDestination.OUTBOX) },
@@ -203,6 +225,7 @@ fun MoneymatterConnectorApp(
                         onOpenSimulate = { nav.navigate(SimulateRoute) },
                         onOpenBackup = { nav.navigate(BackupRoute) },
                         onOpenAppLock = { nav.navigate(AppLockSettingsRoute) },
+                        onOpenSetup = { nav.navigate(SetupRoute(rerun = true)) },
                     )
                 }
                 composable<BackupRoute> {
@@ -225,6 +248,33 @@ fun MoneymatterConnectorApp(
                 composable<SettingsClaudeRoute> { ClaudeSettingsScreen(onBack = { nav.popBackStack() }) }
                 composable<AppLockSettingsRoute> { AppLockSettingsScreen(onBack = { nav.popBackStack() }) }
                 composable<SimulateRoute> { SimulateScreen(onBack = { nav.popBackStack() }) }
+                composable<SetupRoute> { entry ->
+                    val rerun = entry.toRoute<SetupRoute>().rerun
+                    SetupWizardScreen(
+                        onPickDestination = { type -> nav.navigate(DestinationSettingsRoute(type.name)) },
+                        onRestore = { nav.navigate(SetupRestoreRoute) },
+                        onFinished = {
+                            // Opened from Settings, it returns there. On first launch it leaves the wizard for Home.
+                            if (rerun) {
+                                nav.popBackStack()
+                            } else {
+                                nav.navigate(HomeRoute()) { popUpTo<SetupRoute> { inclusive = true } }
+                            }
+                        },
+                    )
+                }
+                composable<SetupRestoreRoute> {
+                    val context = LocalContext.current
+                    BackupScreen(
+                        onBack = { nav.popBackStack() },
+                        // A restore counts as setup: the data it brings back is what the wizard would have set up.
+                        onRestored = {
+                            vm.markSetupCompleted()
+                            restartApp(context)
+                        },
+                        restoreOnly = true,
+                    )
+                }
             }
         }
     }

@@ -3,11 +3,15 @@ package com.example.moneymatterconnector.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.moneymatterconnector.data.TxState
+import com.example.moneymatterconnector.data.repository.SetupRepository
 import com.example.moneymatterconnector.data.repository.TransactionRepository
 import com.example.moneymatterconnector.ui.navigation.OpenTarget
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
@@ -16,7 +20,19 @@ import javax.inject.Inject
 @HiltViewModel
 class MainViewModel @Inject constructor(
     private val transactions: TransactionRepository,
+    private val setup: SetupRepository,
 ) : ViewModel() {
+
+    /**
+     * Whether the first-run setup is finished. Null until it has been read, so the app picks its start screen once:
+     * the wizard when this is false, the Home tab when true.
+     */
+    val setupCompleted: StateFlow<Boolean?> = flow { emit(setup.isCompleted()) }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Called when a restore finishes, just before the app restarts. */
+    fun markSetupCompleted() = setup.markCompleted()
 
     val pendingCount: StateFlow<Int> = transactions.pending
         .map { it.size }
