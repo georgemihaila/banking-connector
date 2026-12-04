@@ -1,8 +1,14 @@
-package com.example.moneymatterconnector.net
+package com.example.moneymatterconnector.destination.moneymatter
 
-import com.example.moneymatterconnector.data.Settings
-import com.example.moneymatterconnector.data.TransactionRecord
+import com.example.moneymatterconnector.destination.OutgoingTransaction
 import com.example.moneymatterconnector.data.TxType
+import com.example.moneymatterconnector.net.Account
+import com.example.moneymatterconnector.net.Category
+import com.example.moneymatterconnector.net.LenientJson
+import com.example.moneymatterconnector.net.call
+import com.example.moneymatterconnector.net.orThrow
+import com.example.moneymatterconnector.net.str
+import com.example.moneymatterconnector.net.toJsonBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -18,10 +24,8 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.math.BigDecimal
 import java.time.Instant
 import java.util.concurrent.TimeUnit
-import javax.inject.Inject
 
 /**
  * Talks to a MoneyMatter (budget-tracker) instance: email/password sign-in with a session cookie,
@@ -95,35 +99,29 @@ class MoneyMatterClient(
     }
 
     /** Creates one transaction. Returns the server id when the response contains one. */
-    suspend fun createTransaction(
-        tx: TransactionRecord,
-        accountId: String,
-        categoryId: String?,
-        tagId: String,
-        note: String?,
-        location: Pair<Double, Double>?,
-    ): String = withContext(Dispatchers.IO) {
-        val body = buildJsonObject {
-            put("accountId", accountId)
-            put("amount", BigDecimal(tx.amountMinor).movePointLeft(2))
-            put("currency", tx.currency)
-            put("transactionType", if (tx.type == TxType.INCOME) "income" else "expense")
-            put("time", Instant.ofEpochMilli(tx.occurredAt).toString())
-            note?.let { put("note", it) }
-            // Required by the server. Transfers are sent as two plain legs, so each one is "not_transfer".
-            put("transferNature", "not_transfer")
-            put("tagIds", JsonArray(listOf(JsonPrimitive(tagId))))
-            location?.let { (latitude, longitude) ->
-                put("location", buildJsonObject {
-                    put("latitude", latitude)
-                    put("longitude", longitude)
-                })
+    suspend fun createTransaction(tx: OutgoingTransaction, accountId: String, tagId: String): String? =
+        withContext(Dispatchers.IO) {
+            val body = buildJsonObject {
+                put("accountId", accountId)
+                put("amount", tx.amount)
+                put("currency", tx.currency)
+                put("transactionType", if (tx.type == TxType.INCOME) "income" else "expense")
+                put("time", Instant.ofEpochMilli(tx.occurredAt).toString())
+                tx.note?.take(MAX_NOTE_LENGTH)?.takeIf { it.isNotBlank() }?.let { put("note", it) }
+                // Required by the server. Transfers are sent as two plain legs, so each one is "not_transfer".
+                put("transferNature", "not_transfer")
+                put("tagIds", JsonArray(listOf(JsonPrimitive(tagId))))
+                tx.location?.let { point ->
+                    put("location", buildJsonObject {
+                        put("latitude", point.latitude)
+                        put("longitude", point.longitude)
+                    })
+                }
+                tx.categoryId?.let { put("categoryId", it) }
             }
-            categoryId?.let { put("categoryId", it) }
+            val raw = postJson("/api/v1/transactions", body)
+            runCatching { LenientJson.parseToJsonElement(raw).jsonObject.unwrap().str("id") }.getOrNull()
         }
-        val raw = postJson("/api/v1/transactions", body)
-        runCatching { LenientJson.parseToJsonElement(raw).jsonObject.unwrap().str("id") }.getOrNull() ?: "ok"
-    }
 
     /** POSTs [body] to [path] with the session and returns the response text. */
     private suspend fun postJson(path: String, body: JsonObject): String =
@@ -167,10 +165,8 @@ class MoneyMatterClient(
         /** Tag put on every transaction this app creates, so they can be told apart in MoneyMatter. */
         const val AUTO_IMPORT_TAG = "Auto-imported"
         private const val AUTO_IMPORT_TAG_COLOR = "#6B7280"
-    }
-}
 
-/** Builds a client from the current settings, so changed credentials apply to the next call. */
-class MoneyMatterClientFactory @Inject constructor(private val settings: Settings) {
-    fun create(): MoneyMatterClient = MoneyMatterClient(settings.serverUrl, settings.email, settings.password)
+        /** MoneyMatter refuses longer notes. */
+        const val MAX_NOTE_LENGTH = 1000
+    }
 }

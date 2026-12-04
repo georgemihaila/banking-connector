@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moneymatter_field_url">Server URL</string>
+    <string name="moneymatter_hint_url">Use your computer\'s LAN or Tailscale address, e.g. http://100.x.y.z:8080. The phone cannot reach localhost.</string>
+    <string name="moneymatter_field_email">Email</string>
+    <string name="moneymatter_field_password">Password</string>
+    <string name="moneymatter_connect_missing">Fill in the server, email and password first</string>
+    <string name="moneymatter_connect_ok">Connected. %1$d accounts, %2$d categories</string>
+    <string name="moneymatter_connect_failed">Failed: %1$s</string>
+</resources>

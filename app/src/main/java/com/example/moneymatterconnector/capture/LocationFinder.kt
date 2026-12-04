@@ -1,6 +1,7 @@
 package com.example.moneymatterconnector.capture
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
@@ -25,6 +26,8 @@ class LocationFinder(private val context: Context) {
      * A fresh position if one arrives within [timeoutMs], otherwise the last known position.
      * Returns null when the app has no location permission or the phone has no position at all.
      */
+    // The permission is checked on the first line, which lint cannot follow into the calls below.
+    @SuppressLint("MissingPermission")
     suspend fun current(timeoutMs: Long = 8_000L): Location? {
         if (!hasPermission()) return null
         val source = CancellationTokenSource()

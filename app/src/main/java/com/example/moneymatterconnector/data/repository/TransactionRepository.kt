@@ -10,6 +10,8 @@ import com.example.moneymatterconnector.data.RuleDao
 import com.example.moneymatterconnector.data.TransactionDao
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxState
+import com.example.moneymatterconnector.data.saveRule
+import com.example.moneymatterconnector.destination.DestinationSettings
 import com.example.moneymatterconnector.pipeline.NotificationHandler
 import com.example.moneymatterconnector.work.SendScheduler
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +39,7 @@ class TransactionRepository @Inject constructor(
     private val outbox: OutboxDao,
     private val sendScheduler: SendScheduler,
     private val processor: NotificationHandler,
+    private val settings: DestinationSettings,
 ) {
     val pending: Flow<List<TransactionRecord>> = transactions.byState(TxState.PENDING_REVIEW)
     val sent: Flow<List<TransactionRecord>> = transactions.sent()
@@ -69,8 +72,9 @@ class TransactionRepository @Inject constructor(
     suspend fun setCategory(tx: TransactionRecord, categoryId: String?, alsoRule: Boolean) {
         transactions.setCategory(tx.id, categoryId)
         if (alsoRule) {
+            val destination = settings.activeDestination
             tx.ruleId?.let { ruleId ->
-                rules.get(ruleId)?.let { rules.update(it.copy(categoryId = categoryId)) }
+                rules.get(ruleId, destination)?.let { rules.saveRule(it.copy(categoryId = categoryId), destination) }
             }
         }
     }

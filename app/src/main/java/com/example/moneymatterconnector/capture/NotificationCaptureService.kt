@@ -7,6 +7,7 @@ import android.service.notification.StatusBarNotification
 import com.example.moneymatterconnector.data.AppDatabase
 import com.example.moneymatterconnector.data.CapturedNotification
 import com.example.moneymatterconnector.data.Settings
+import com.example.moneymatterconnector.destination.DestinationSettings
 import com.example.moneymatterconnector.work.ProcessNotificationWorker
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +25,7 @@ import javax.inject.Inject
 class NotificationCaptureService : NotificationListenerService() {
     @Inject lateinit var db: AppDatabase
     @Inject lateinit var settings: Settings
+    @Inject lateinit var destinations: DestinationSettings
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val locator by lazy { LocationFinder(applicationContext) }
@@ -37,7 +39,7 @@ class NotificationCaptureService : NotificationListenerService() {
 
         val pkg = sbn.packageName
         scope.launch {
-            val app = db.apps().get(pkg)
+            val app = db.apps().get(pkg, destinations.activeDestination)
             if (app == null || !app.enabled) return@launch
             val id = db.notifications().insert(
                 CapturedNotification(

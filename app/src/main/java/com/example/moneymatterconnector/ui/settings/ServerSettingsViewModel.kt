@@ -2,8 +2,12 @@ package com.example.moneymatterconnector.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.repository.CatalogRepository
+import com.example.moneymatterconnector.data.repository.ConnectResult
 import com.example.moneymatterconnector.data.repository.SettingsRepository
+import com.example.moneymatterconnector.destination.DestinationText
+import com.example.moneymatterconnector.destination.DestinationType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +33,7 @@ data class ServerSettingsUiState(
 class ServerSettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val catalog: CatalogRepository,
+    private val text: DestinationText,
 ) : ViewModel() {
 
     private val form = MutableStateFlow(
@@ -55,7 +60,15 @@ class ServerSettingsViewModel @Inject constructor(
         save()
         form.update { it.copy(testing = true, result = null) }
         viewModelScope.launch {
-            val message = catalog.testConnection()
+            val message = when (val result = catalog.connect(DestinationType.MONEYMATTER)) {
+                ConnectResult.NotConfigured -> text.format(R.string.moneymatter_connect_missing)
+                is ConnectResult.Connected -> text.format(
+                    R.string.moneymatter_connect_ok,
+                    result.accountCount,
+                    result.categoryCount,
+                )
+                is ConnectResult.Failed -> text.format(R.string.moneymatter_connect_failed, result.message)
+            }
             form.update { it.copy(testing = false, result = message) }
         }
     }

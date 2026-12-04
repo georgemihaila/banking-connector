@@ -1,6 +1,7 @@
 package com.example.moneymatterconnector.data.repository
 
 import com.example.moneymatterconnector.CountingSendScheduler
+import com.example.moneymatterconnector.FakeDestinationSettings
 import com.example.moneymatterconnector.FakeOutboxDao
 import com.example.moneymatterconnector.FakeRuleDao
 import com.example.moneymatterconnector.FakeTransactionDao
@@ -28,6 +29,7 @@ class DecisionQueueTest {
             outbox = FakeOutboxDao(),
             sendScheduler = scheduler,
             processor = NoopNotificationHandler,
+            settings = FakeDestinationSettings(),
         )
         val queue = DecisionQueue(scope, repository)
 

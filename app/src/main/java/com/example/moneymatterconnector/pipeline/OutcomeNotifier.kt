@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.AppDatabase
 import com.example.moneymatterconnector.MainActivity
+import com.example.moneymatterconnector.data.TransactionRecord
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -29,7 +30,13 @@ import javax.inject.Singleton
 class OutcomeNotifier @Inject constructor(
     private val db: AppDatabase,
     @param:ApplicationContext private val context: Context,
-) {
+) : SendFailureNotices {
+
+    override fun showSendFailed(tx: TransactionRecord, destinationName: String, reason: String) =
+        show(TAG_SEND, tx.id, Outcomes.sendFailed(tx, destinationName, reason), openNotificationId = tx.notificationId)
+
+    override fun clearSendFailed(txId: Long) = cancel(TAG_SEND, txId)
+
     /** Reports the stored result of a captured notification, once it has been processed. */
     suspend fun reportProcessed(notificationId: Long) {
         val n = db.notifications().get(notificationId)
