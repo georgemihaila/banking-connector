@@ -1,6 +1,6 @@
 # Notion destination
 
-Written 2026-12-04, Phase 7. Code: `app/src/main/java/com/example/moneymatterconnector/destination/notion/`.
+Written 2026-12-04, Phase 7. Code: `app/src/main/java/com/example/bankingconnector/destination/notion/`.
 
 Each transaction becomes one page in a Notion database. The app never edits or deletes pages.
 

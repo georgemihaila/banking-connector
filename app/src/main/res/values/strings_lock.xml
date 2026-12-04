@@ -43,4 +43,5 @@
         <item quantity="one">Too many wrong PINs. Try again in %d second.</item>
         <item quantity="other">Too many wrong PINs. Try again in %d seconds.</item>
     </plurals>
+    <string name="app_lock_fingerprint_not_confirmed">Fingerprint not confirmed. Tap Confirm to try again.</string>
 </resources>

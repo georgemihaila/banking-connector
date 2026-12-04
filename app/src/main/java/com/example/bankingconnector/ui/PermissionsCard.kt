@@ -1,0 +1,155 @@
+package com.example.bankingconnector.ui
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.bankingconnector.R
+import com.example.bankingconnector.ui.theme.extendedColors
+
+/** Which permissions the app has. Read from the system each time the app comes back to the foreground. */
+data class PermissionState(
+    val listener: Boolean,
+    val notifications: Boolean,
+    val battery: Boolean,
+    val location: Boolean,
+)
+
+private class PermissionIssue(
+    val title: String,
+    val why: String,
+    val actions: @Composable () -> Unit,
+)
+
+/**
+ * Warns about permissions the app still needs. Shows nothing when all are granted. The buttons only report
+ * what was tapped; the screen that shows the card opens the settings or asks for the permission.
+ */
+@Composable
+fun PermissionsCard(
+    state: PermissionState,
+    onOpenListenerSettings: () -> Unit,
+    onRequestNotifications: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
+    onRequestLocation: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+) {
+    val issues = buildList {
+        if (!state.listener) {
+            add(
+                PermissionIssue(
+                    title = stringResource(R.string.perm_listener_title),
+                    why = stringResource(R.string.perm_listener_why),
+                    actions = {
+                        OutlinedButton(onClick = onOpenListenerSettings) {
+                            Text(stringResource(R.string.action_open_access_settings))
+                        }
+                    },
+                )
+            )
+        }
+        if (!state.notifications) {
+            add(
+                PermissionIssue(
+                    title = stringResource(R.string.perm_notifications_title),
+                    why = stringResource(R.string.perm_notifications_why),
+                    actions = {
+                        OutlinedButton(onClick = onRequestNotifications) {
+                            Text(stringResource(R.string.action_allow))
+                        }
+                        TextButton(onClick = onOpenAppSettings) {
+                            Text(stringResource(R.string.action_app_settings))
+                        }
+                    },
+                )
+            )
+        }
+        if (!state.battery) {
+            add(
+                PermissionIssue(
+                    title = stringResource(R.string.perm_battery_title),
+                    why = stringResource(R.string.perm_battery_why),
+                    actions = {
+                        OutlinedButton(onClick = onOpenBatterySettings) {
+                            Text(stringResource(R.string.action_allow_battery))
+                        }
+                    },
+                )
+            )
+        }
+        if (!state.location) {
+            add(
+                PermissionIssue(
+                    title = stringResource(R.string.perm_location_title),
+                    why = stringResource(R.string.perm_location_why),
+                    actions = {
+                        OutlinedButton(onClick = onRequestLocation) {
+                            Text(stringResource(R.string.action_allow_location))
+                        }
+                        TextButton(onClick = onOpenAppSettings) {
+                            Text(stringResource(R.string.action_app_settings))
+                        }
+                    },
+                )
+            )
+        }
+    }
+
+    // The wrapper animates its height, so the card collapses smoothly once everything is granted.
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
+        if (issues.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = extendedColors.warningContainer,
+                    contentColor = extendedColors.onWarningContainer,
+                ),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Warning, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            pluralStringResource(R.plurals.perm_need_attention, issues.size, issues.size),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                    }
+                    issues.forEach { issue ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(issue.title, style = MaterialTheme.typography.titleSmall)
+                            Text(issue.why, style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { issue.actions() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+/** The app's own page in system settings. */
+fun appDetailsIntent(context: android.content.Context): android.content.Intent =
+    android.content.Intent(
+        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        android.net.Uri.fromParts("package", context.packageName, null),
+    )

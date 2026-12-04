@@ -1,0 +1,139 @@
+package com.example.bankingconnector.ui.settings
+
+import com.example.bankingconnector.data.repository.SimulationResult
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.example.bankingconnector.R
+import com.example.bankingconnector.data.MonitoredApp
+import com.example.bankingconnector.ui.components.AmountText
+import com.example.bankingconnector.ui.components.FormColumn
+import com.example.bankingconnector.ui.components.PickerField
+import com.example.bankingconnector.ui.components.StatusPill
+import com.example.bankingconnector.ui.components.SubPageScaffold
+import com.example.bankingconnector.ui.components.Tone
+import com.example.bankingconnector.ui.components.notifStatusLabel
+import com.example.bankingconnector.ui.components.notifStatusTone
+import com.example.bankingconnector.ui.components.txStateLabel
+import com.example.bankingconnector.ui.components.txTypeLabel
+
+/** Sends a typed notification through the same steps as a captured one. It creates real records. */
+@Composable
+fun SimulateScreen(vm: SimulateViewModel = hiltViewModel(), onBack: () -> Unit) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    SimulateContent(state = state, onRun = vm::simulate, onBack = onBack)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SimulateContent(
+    state: SimulateUiState,
+    onRun: (MonitoredApp, String, String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val enabledApps = state.enabledApps
+    var simPackage by remember { mutableStateOf<String?>(null) }
+    var simTitle by remember { mutableStateOf("") }
+    var simText by remember { mutableStateOf("") }
+    val busy = state.busy
+    val result = state.result
+    val simApp: MonitoredApp? = enabledApps.firstOrNull { it.packageName == simPackage }
+
+    SubPageScaffold(title = stringResource(R.string.settings_simulate), onBack = onBack) { padding ->
+        FormColumn(padding) {
+            Text(
+                stringResource(R.string.simulate_intro),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (enabledApps.isEmpty()) {
+                Text(stringResource(R.string.simulate_no_app), style = MaterialTheme.typography.bodyLarge)
+            } else {
+                PickerField(
+                    label = stringResource(R.string.simulate_app),
+                    selectedId = simPackage,
+                    options = enabledApps.map { it.packageName to it.label },
+                    onSelect = { simPackage = it },
+                )
+            }
+            OutlinedTextField(
+                value = simTitle,
+                onValueChange = { simTitle = it },
+                label = { Text(stringResource(R.string.simulate_title)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = simText,
+                onValueChange = { simText = it },
+                label = { Text(stringResource(R.string.simulate_text)) },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                enabled = simApp != null && simText.isNotBlank() && !busy,
+                onClick = {
+                    val app = simApp ?: return@Button
+                    onRun(app, simTitle, simText)
+                },
+            ) { Text(stringResource(if (busy) R.string.simulate_running else R.string.simulate_run)) }
+
+            result?.let { r -> SimulationCard(r) }
+        }
+    }
+}
+
+@Composable
+private fun SimulationCard(r: SimulationResult) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.simulate_result),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                val status = r.status
+                StatusPill(
+                    label = status?.let { notifStatusLabel(it) } ?: stringResource(R.string.simulate_error),
+                    tone = status?.let { notifStatusTone(it) } ?: Tone.ERROR,
+                )
+            }
+            r.note?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            r.transaction?.let { tx ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AmountText(tx, modifier = Modifier.weight(1f))
+                    Text(
+                        "${txTypeLabel(tx.type)} · ${txStateLabel(tx.state)}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+    }
+}

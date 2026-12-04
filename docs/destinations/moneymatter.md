@@ -1,8 +1,7 @@
 # MoneyMatter destination
 
-Source: the app's own client, `app/src/main/java/com/example/moneymatterconnector/destination/moneymatter/MoneyMatterClient.kt`.
-There is no public API spec for MoneyMatter, so these notes describe the calls the app makes. Written 2026-12-04, Phase 0a.
-Nothing was fetched from the web for this phase.
+Source: the app's own client, `app/src/main/java/com/example/bankingconnector/destination/moneymatter/MoneyMatterClient.kt`.
+There is no public API spec for MoneyMatter. The endpoints are checked against its open-source backend, `letehaha/moneymatter` (`packages/backend/src/routes/transactions.route.ts`), and the calls the app makes are listed below. Written 2026-12-04, Phase 0a. The delete endpoint was added later, from that backend.
 
 ## Settings
 
@@ -23,6 +22,7 @@ Fields: `url` (server address, no trailing slash), `email`, `password`. All thre
 | `GET /api/v1/tags` | find the "Auto-imported" tag | Array of `{id, name}`, matched case-insensitively. |
 | `POST /api/v1/tags` | create the tag if it is missing | Body `{name: "Auto-imported", color: "#6B7280"}`. Id is read from `response.id`, `data.id`, or `id`. |
 | `POST /api/v1/transactions` | create one transaction | See below. The response id is read from `response.id` or `id`. |
+| `DELETE /api/v1/transactions/{id}` | remote delete, from the Sent list | Moves the transaction to MoneyMatter's Trash. The app sends the id that the create call returned. Success is 200. |
 
 Lists may be a bare array, or be under `response`, `data`, `items` or `results`.
 

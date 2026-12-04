@@ -1,6 +1,6 @@
 # Actual Budget destination
 
-Written 2026-12-04, Phase 6. Code: `app/src/main/java/com/example/moneymatterconnector/destination/actual/`.
+Written 2026-12-04, Phase 6. Code: `app/src/main/java/com/example/bankingconnector/destination/actual/`.
 
 Actual Budget has no public HTTP API. Its official API is the Node package `@actual-app/api`. This app talks to the
 community wrapper **actual-http-api**, which the user runs next to their Actual server. The app never sees the Actual

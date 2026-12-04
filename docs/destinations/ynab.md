@@ -1,6 +1,6 @@
 # YNAB destination
 
-Written 2026-12-04, Phase 4. Code: `app/src/main/java/com/example/moneymatterconnector/destination/ynab/`.
+Written 2026-12-04, Phase 4. Code: `app/src/main/java/com/example/bankingconnector/destination/ynab/`.
 
 ## Sources
 

@@ -75,7 +75,7 @@ Google sign-in needs an Android OAuth client that belongs to your own Google Clo
 1. In [Google Cloud Console](https://console.cloud.google.com), create a project and set up the OAuth consent screen. Add these scopes to it:
    - `https://www.googleapis.com/auth/drive.file` for Google Sheets
    - `https://www.googleapis.com/auth/drive.appdata` for the Google Drive backup. Google Drive backup uses the same OAuth client and consent screen as Sheets.
-2. Create an OAuth client ID of type **Android** with package name `com.example.moneymatterconnector` and the SHA-1 of the signing certificate you build with. For a debug build, run `./gradlew signingReport` and copy the SHA-1 of the `debug` variant. A release build needs its own SHA-1 (or Play's app signing SHA-1).
+2. Create an OAuth client ID of type **Android** with package name `com.example.bankingconnector` and the SHA-1 of the signing certificate you build with. For a debug build, run `./gradlew signingReport` and copy the SHA-1 of the `debug` variant. A release build needs its own SHA-1 (or Play's app signing SHA-1).
 3. Add the client ID to `~/.gradle/gradle.properties`:
 
    ```properties
