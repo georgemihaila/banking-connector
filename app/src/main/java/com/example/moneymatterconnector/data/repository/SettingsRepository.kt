@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -71,6 +72,9 @@ class SettingsRepository @Inject constructor(
     val activeDestination: StateFlow<DestinationType> = settings.activeDestinationChanges
         .flowOn(Dispatchers.IO)
         .stateIn(scope, SharingStarted.Eagerly, settings.activeDestination)
+
+    /** The accounts and categories a destination offered when it was last connected. Read off the main thread. */
+    suspend fun catalogFor(type: DestinationType): Catalog = withContext(Dispatchers.IO) { settings.catalog(type) }
 
     fun saveClaude(key: String, model: String, systemPrompt: String, regexPrompt: String) {
         settings.claudeKey = key

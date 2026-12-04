@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_lock_title">App lock</string>
+    <string name="app_lock_grace_row">Lock after leaving the app</string>
+    <string name="app_lock_grace_title">Lock after leaving the app</string>
+    <string name="app_lock_grace_immediately">Immediately</string>
+    <string name="app_lock_grace_30s">After 30 seconds</string>
+    <string name="app_lock_grace_1m">After 1 minute</string>
+    <string name="app_lock_grace_5m">After 5 minutes</string>
+    <string name="app_lock_hint">The app locks when it starts, and when you come back after leaving it for longer than the time chosen above.</string>
+
+    <string name="app_lock_mode_off">Off</string>
+    <string name="app_lock_mode_fingerprint">Fingerprint, with PIN as backup</string>
+    <string name="app_lock_mode_pin">PIN only</string>
+    <string name="app_lock_mode_off_desc">Anyone with the phone can open the app.</string>
+    <string name="app_lock_mode_fingerprint_desc">Unlock with a fingerprint. Your PIN is the backup.</string>
+    <string name="app_lock_mode_pin_desc">Unlock with a PIN of 4 to 8 digits.</string>
+    <string name="app_lock_no_fingerprint">No fingerprint is set up on this device, so the PIN is used.</string>
+
+    <string name="app_lock_change_pin">Change PIN</string>
+    <string name="app_lock_keep_pin">Keep current PIN</string>
+    <string name="app_lock_pin_choose">Choose a PIN of 4 to 8 digits</string>
+    <string name="app_lock_pin_repeat">Enter the PIN again</string>
+    <string name="app_lock_pin_mismatch">The PINs did not match. Choose a PIN again.</string>
+    <string name="app_lock_next">Next</string>
+    <string name="app_lock_confirm">Confirm</string>
+    <string name="app_lock_auth_hint">Confirm with your PIN to change the app lock.</string>
+
+    <string name="app_lock_title_fingerprint">Unlock with your fingerprint or PIN</string>
+    <string name="app_lock_title_pin">Enter your PIN</string>
+    <string name="app_lock_unlock">Unlock</string>
+    <string name="app_lock_use_fingerprint">Use fingerprint</string>
+    <string name="app_lock_delete">Delete last digit</string>
+    <string name="app_lock_prompt_unlock">Unlock the app</string>
+    <string name="app_lock_prompt_confirm">Confirm it\'s you</string>
+    <string name="app_lock_prompt_use_pin">Use PIN</string>
+
+    <plurals name="app_lock_wrong_pin">
+        <item quantity="one">Wrong PIN. %d attempt left before a short pause.</item>
+        <item quantity="other">Wrong PIN. %d attempts left before a short pause.</item>
+    </plurals>
+    <plurals name="app_lock_paused">
+        <item quantity="one">Too many wrong PINs. Try again in %d second.</item>
+        <item quantity="other">Too many wrong PINs. Try again in %d seconds.</item>
+    </plurals>
+</resources>

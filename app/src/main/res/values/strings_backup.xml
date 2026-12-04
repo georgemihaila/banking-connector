@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_group_data">Data</string>
+    <string name="settings_backup">Backup &amp; restore</string>
+    <string name="settings_backup_supporting">Save everything to a file or Google Drive, or restore it on this phone</string>
+
+    <string name="backup_title">Backup &amp; restore</string>
+    <string name="backup_restore_only_title">Restore from backup</string>
+    <string name="backup_restore_intro">Choose a backup file from this phone or from Google Drive. Restoring replaces all current rules, apps and settings.</string>
+
+    <string name="backup_section_backup">Make a backup</string>
+    <string name="backup_include_history">Include history</string>
+    <string name="backup_include_history_hint">Transactions, the send queue and captured notifications. Turn off for a smaller file with only rules, apps and settings.</string>
+    <string name="backup_encrypt">Encrypt with a password</string>
+    <string name="backup_encrypt_explain">Encrypted on this phone with AES-256-GCM. The key is derived from your password with PBKDF2-HMAC-SHA256 (%1$s rounds, random salt). The password is never stored or uploaded — if you lose it, the backup can\'t be opened.</string>
+    <string name="backup_plain_warning">Not encrypted. The file holds the API keys and tokens for Claude and for your destinations, and the destination passwords, in plain text. Anyone with the file can use them. Keep it somewhere private.</string>
+    <string name="backup_password">Password</string>
+    <string name="backup_password_confirm">Repeat password</string>
+    <string name="backup_save_file">Save to a file</string>
+
+    <string name="backup_section_drive">Google Drive</string>
+    <string name="backup_drive_hint">Stores the backup in the app\'s own hidden folder in your Google Drive. Other apps and the Drive app cannot see it. The same password options apply.</string>
+    <string name="backup_drive_upload">Back up to Google Drive</string>
+    <string name="backup_drive_refresh">Show Drive backups</string>
+    <string name="backup_drive_empty">No backups in Google Drive yet.</string>
+    <string name="backup_drive_created">Made %1$s, %2$s</string>
+    <string name="backup_drive_delete_title">Delete this backup?</string>
+    <string name="backup_drive_delete_text">%1$s is deleted from Google Drive. This cannot be undone.</string>
+    <string name="backup_drive_delete_confirm">Delete</string>
+
+    <string name="backup_section_restore">Restore</string>
+    <string name="backup_restore_file">Restore from a file</string>
+    <string name="backup_restore_drive">Restore from Google Drive</string>
+    <string name="backup_restore_title">Restore this backup?</string>
+    <string name="backup_restore_made">Made %1$s.</string>
+    <string name="backup_restore_warning">This replaces all current rules, apps and settings.</string>
+    <string name="backup_restore_history_yes">The transactions, send queue and captured notifications in the file replace the current ones too.</string>
+    <string name="backup_restore_history_no">The file has no history, so the current transactions, send queue and captured notifications are removed too.</string>
+    <string name="backup_restore_password_prompt">This backup is encrypted. Enter the password you chose when you made it.</string>
+    <string name="backup_restore_confirm">Restore</string>
+    <string name="backup_restore_done_title">Restore complete</string>
+    <string name="backup_restore_done_text">The app restarts now to load the restored data.</string>
+    <string name="backup_restore_done_ok">OK</string>
+
+    <string name="backup_saved_file">Backup saved to the file.</string>
+    <string name="backup_uploaded">Backup uploaded to Google Drive.</string>
+    <string name="backup_error_password_short">Use a password of at least 8 characters.</string>
+    <string name="backup_error_password_mismatch">The two passwords do not match.</string>
+    <string name="backup_error_not_backup">This is not a MoneyMatter Connector backup.</string>
+    <string name="backup_error_newer_version">This backup was made by a newer version of the app. Update the app to restore it.</string>
+    <string name="backup_error_damaged">This backup is damaged, or it holds values this version of the app cannot read.</string>
+    <string name="backup_error_password_required">This backup is encrypted. Enter its password.</string>
+    <string name="backup_error_wrong_password">Wrong password, or the backup was changed after it was made. Check the password and try again.</string>
+    <string name="backup_error_io">The file could not be read or written. Try another location.</string>
+    <string name="backup_error_generic">The backup failed: %1$s</string>
+    <string name="backup_drive_sign_in_again">Google Drive needs you to approve access. Try again.</string>
+    <string name="backup_drive_cancelled">Google sign-in was cancelled.</string>
+</resources>

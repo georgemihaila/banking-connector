@@ -195,7 +195,7 @@ fun EmptyState(
     }
 }
 
-/** Header for a group inside a list, such as a settings group or an inbox section. */
+/** Header for a group inside a list, such as a settings group or an outbox section. */
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(

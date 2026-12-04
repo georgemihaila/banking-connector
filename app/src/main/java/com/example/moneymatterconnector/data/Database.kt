@@ -13,6 +13,7 @@ import androidx.room.Update
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.moneymatterconnector.backup.BackupDao
 import com.example.moneymatterconnector.destination.DestinationType
 import kotlinx.coroutines.flow.Flow
 
@@ -160,6 +161,18 @@ data class ParseRule(
             transferAccountId = transferAccountId,
             createdAt = System.currentTimeMillis(),
         )
+
+        /**
+         * A rule Claude wrote while reading a notification. That notification already matched it, so the rule
+         * starts at one hit. Rules saved by hand or from the editor's example keep the [ai] count of zero.
+         */
+        fun fromNotification(
+            packageName: String,
+            pattern: String,
+            type: TxType,
+            categoryId: String?,
+            trusted: Boolean,
+        ): ParseRule = ai(packageName, pattern, type, categoryId, trusted).copy(hitCount = 1)
     }
 }
 
@@ -236,6 +249,10 @@ interface RuleDao {
 
     @Query(RULE_SELECT + " WHERE p.packageName = :pkg AND p.enabled = 1 ORDER BY p.id")
     suspend fun enabledFor(pkg: String, destination: DestinationType): List<ParseRule>
+
+    /** The patterns of every rule for [pkg], enabled or not. Used to skip rules that already exist. */
+    @Query("SELECT pattern FROM parse_rule WHERE packageName = :pkg")
+    suspend fun patternsFor(pkg: String): List<String>
 
     @Query(RULE_SELECT + " ORDER BY p.packageName, p.id")
     fun all(destination: DestinationType): Flow<List<ParseRule>>
@@ -407,6 +424,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun rules(): RuleDao
     abstract fun transactions(): TransactionDao
     abstract fun outbox(): OutboxDao
+    abstract fun backup(): BackupDao
 }
 
 /** Builds a migration that runs each statement in [sql], in order. Existing data is kept. */

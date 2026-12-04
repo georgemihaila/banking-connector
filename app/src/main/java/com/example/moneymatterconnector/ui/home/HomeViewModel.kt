@@ -9,6 +9,7 @@ import com.example.moneymatterconnector.data.repository.DeviceStatus
 import com.example.moneymatterconnector.data.repository.ServerStatus
 import com.example.moneymatterconnector.data.repository.DestinationStatusRepository
 import com.example.moneymatterconnector.destination.DestinationText
+import com.example.moneymatterconnector.destination.DestinationType
 import com.example.moneymatterconnector.data.repository.SettingsRepository
 import com.example.moneymatterconnector.data.repository.TransactionRepository
 import com.example.moneymatterconnector.net.Category
@@ -36,6 +37,8 @@ data class HomeUiState(
     val server: ServerStatus = ServerStatus.Unknown,
     /** The name of the active destination, for the status line. */
     val destinationName: String = "",
+    /** The active destination's type, for its icon next to the status line. */
+    val destinationType: DestinationType = DestinationType.MONEYMATTER,
 )
 
 @HiltViewModel
@@ -66,6 +69,7 @@ class HomeViewModel @Inject constructor(
             lastConnectedAt = s.lastConnectedAt,
             permissions = readPermissions(),
             destinationName = text.nameOf(s.activeDestination),
+            destinationType = s.activeDestination,
         )
     }
 

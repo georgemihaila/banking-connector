@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,7 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -30,6 +29,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -44,8 +45,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.toRoute
+import com.example.moneymatterconnector.backup.restartApp
 import com.example.moneymatterconnector.capture.KeepAliveService
 import com.example.moneymatterconnector.pipeline.OutcomeNotifier
+import com.example.moneymatterconnector.ui.backup.BackupScreen
+import com.example.moneymatterconnector.ui.navigation.BackupRoute
 import com.example.moneymatterconnector.ui.MainViewModel
 import com.example.moneymatterconnector.ui.navigation.OpenTarget
 import com.example.moneymatterconnector.ui.apps.AppsScreen
@@ -53,17 +57,23 @@ import com.example.moneymatterconnector.ui.components.LocalSnackbarHostState
 import com.example.moneymatterconnector.ui.destinations.DestinationSettingsScreen
 import com.example.moneymatterconnector.ui.destinations.DestinationsScreen
 import com.example.moneymatterconnector.ui.home.HomeScreen
-import com.example.moneymatterconnector.ui.inbox.InboxScreen
+import com.example.moneymatterconnector.ui.outbox.OutboxScreen
+import com.example.moneymatterconnector.ui.lock.AppLockGate
+import com.example.moneymatterconnector.ui.lock.AppLockSettingsScreen
+import com.example.moneymatterconnector.ui.navigation.AppLockSettingsRoute
 import com.example.moneymatterconnector.ui.navigation.AppsRoute
 import com.example.moneymatterconnector.ui.navigation.DestinationSettingsRoute
 import com.example.moneymatterconnector.ui.navigation.DestinationsRoute
 import com.example.moneymatterconnector.ui.navigation.HomeRoute
-import com.example.moneymatterconnector.ui.navigation.InboxRoute
+import com.example.moneymatterconnector.ui.navigation.OutboxRoute
 import com.example.moneymatterconnector.ui.navigation.RuleEditorRoute
 import com.example.moneymatterconnector.ui.navigation.RulesRoute
 import com.example.moneymatterconnector.ui.navigation.SettingsClaudeRoute
 import com.example.moneymatterconnector.ui.navigation.SettingsRoute
+import com.example.moneymatterconnector.ui.navigation.SetupRestoreRoute
+import com.example.moneymatterconnector.ui.navigation.SetupRoute
 import com.example.moneymatterconnector.ui.navigation.SimulateRoute
+import com.example.moneymatterconnector.ui.setup.SetupWizardScreen
 import com.example.moneymatterconnector.ui.rules.RuleEditorScreen
 import com.example.moneymatterconnector.ui.rules.RulesScreen
 import com.example.moneymatterconnector.ui.settings.ClaudeSettingsScreen
@@ -78,7 +88,7 @@ import kotlin.reflect.KClass
 class OpenRequest(val notificationId: Long)
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -98,10 +108,12 @@ class MainActivity : ComponentActivity() {
         SendWork.schedulePeriodic(this)
         setContent {
             MoneymatterConnectorTheme {
-                MoneymatterConnectorApp(
-                    openRequest = openRequest.value,
-                    onOpenHandled = { openRequest.value = null },
-                )
+                AppLockGate {
+                    MoneymatterConnectorApp(
+                        openRequest = openRequest.value,
+                        onOpenHandled = { openRequest.value = null },
+                    )
+                }
             }
         }
     }
@@ -119,14 +131,33 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * Root of the app. The five tabs sit in a bottom bar on phones and in a rail on wide screens.
- * Pages opened from a tab are full screen, so the bar is hidden there.
+ * Root of the app. Until the first-run setup is finished the setup wizard is the start screen; after that it is the
+ * Home tab. The five tabs sit in a bottom bar on phones and in a rail on wide screens. Pages opened from a tab are full
+ * screen, so the bar is hidden there.
  */
 @Composable
 fun MoneymatterConnectorApp(
     vm: MainViewModel = hiltViewModel(),
     openRequest: OpenRequest? = null,
     onOpenHandled: () -> Unit = {},
+) {
+    val setupCompleted by vm.setupCompleted.collectAsStateWithLifecycle()
+    // Waits for the first read, so the start screen is chosen once and the tabs do not flash before the wizard.
+    val completed = setupCompleted ?: return
+    MoneymatterConnectorNavigation(
+        vm = vm,
+        startAtSetup = !completed,
+        openRequest = openRequest,
+        onOpenHandled = onOpenHandled,
+    )
+}
+
+@Composable
+private fun MoneymatterConnectorNavigation(
+    vm: MainViewModel,
+    startAtSetup: Boolean,
+    openRequest: OpenRequest?,
+    onOpenHandled: () -> Unit,
 ) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -152,7 +183,7 @@ fun MoneymatterConnectorApp(
                         selected = tab == currentTab,
                         onClick = { nav.openTopLevel(tab) },
                         icon = {
-                            if (tab == TopLevelDestination.INBOX && pendingCount > 0) {
+                            if (tab == TopLevelDestination.OUTBOX && pendingCount > 0) {
                                 BadgedBox(badge = { Badge { Text(pendingCount.toString()) } }) {
                                     Icon(tab.icon, contentDescription = null)
                                 }
@@ -170,15 +201,15 @@ fun MoneymatterConnectorApp(
                 NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
             },
         ) {
-            NavHost(navController = nav, startDestination = HomeRoute()) {
+            NavHost(navController = nav, startDestination = if (startAtSetup) SetupRoute() else HomeRoute()) {
                 composable<HomeRoute> { entry ->
                     HomeScreen(
-                        onOpenInbox = { nav.openTopLevel(TopLevelDestination.INBOX) },
+                        onOpenOutbox = { nav.openTopLevel(TopLevelDestination.OUTBOX) },
                         focusNotificationId = entry.toRoute<HomeRoute>().notificationId,
                     )
                 }
-                composable<InboxRoute> { entry ->
-                    InboxScreen(focusTransactionId = entry.toRoute<InboxRoute>().transactionId)
+                composable<OutboxRoute> { entry ->
+                    OutboxScreen(focusTransactionId = entry.toRoute<OutboxRoute>().transactionId)
                 }
                 composable<AppsRoute> { AppsScreen() }
                 composable<RulesRoute> {
@@ -192,6 +223,16 @@ fun MoneymatterConnectorApp(
                         onOpenDestinations = { nav.navigate(DestinationsRoute) },
                         onOpenClaude = { nav.navigate(SettingsClaudeRoute) },
                         onOpenSimulate = { nav.navigate(SimulateRoute) },
+                        onOpenBackup = { nav.navigate(BackupRoute) },
+                        onOpenAppLock = { nav.navigate(AppLockSettingsRoute) },
+                        onOpenSetup = { nav.navigate(SetupRoute(rerun = true)) },
+                    )
+                }
+                composable<BackupRoute> {
+                    val context = LocalContext.current
+                    BackupScreen(
+                        onBack = { nav.popBackStack() },
+                        onRestored = { restartApp(context) },
                     )
                 }
                 composable<RuleEditorRoute> {
@@ -205,7 +246,35 @@ fun MoneymatterConnectorApp(
                 }
                 composable<DestinationSettingsRoute> { DestinationSettingsScreen(onBack = { nav.popBackStack() }) }
                 composable<SettingsClaudeRoute> { ClaudeSettingsScreen(onBack = { nav.popBackStack() }) }
+                composable<AppLockSettingsRoute> { AppLockSettingsScreen(onBack = { nav.popBackStack() }) }
                 composable<SimulateRoute> { SimulateScreen(onBack = { nav.popBackStack() }) }
+                composable<SetupRoute> { entry ->
+                    val rerun = entry.toRoute<SetupRoute>().rerun
+                    SetupWizardScreen(
+                        onPickDestination = { type -> nav.navigate(DestinationSettingsRoute(type.name)) },
+                        onRestore = { nav.navigate(SetupRestoreRoute) },
+                        onFinished = {
+                            // Opened from Settings, it returns there. On first launch it leaves the wizard for Home.
+                            if (rerun) {
+                                nav.popBackStack()
+                            } else {
+                                nav.navigate(HomeRoute()) { popUpTo<SetupRoute> { inclusive = true } }
+                            }
+                        },
+                    )
+                }
+                composable<SetupRestoreRoute> {
+                    val context = LocalContext.current
+                    BackupScreen(
+                        onBack = { nav.popBackStack() },
+                        // A restore counts as setup: the data it brings back is what the wizard would have set up.
+                        onRestored = {
+                            vm.markSetupCompleted()
+                            restartApp(context)
+                        },
+                        restoreOnly = true,
+                    )
+                }
             }
         }
     }
@@ -218,7 +287,7 @@ enum class TopLevelDestination(
     val route: KClass<*>,
 ) {
     HOME(R.string.tab_home, Icons.Filled.Home, HomeRoute::class),
-    INBOX(R.string.tab_inbox, Icons.Filled.Inbox, InboxRoute::class),
+    OUTBOX(R.string.tab_outbox, Icons.Filled.Outbox, OutboxRoute::class),
     APPS(R.string.tab_apps, Icons.Filled.Apps, AppsRoute::class),
     RULES(R.string.tab_rules, Icons.AutoMirrored.Filled.Rule, RulesRoute::class),
     SETTINGS(R.string.tab_settings, Icons.Filled.Settings, SettingsRoute::class),
@@ -233,7 +302,7 @@ private fun NavHostController.openTopLevel(tab: TopLevelDestination) {
     }
     when (tab) {
         TopLevelDestination.HOME -> navigate(HomeRoute(), options)
-        TopLevelDestination.INBOX -> navigate(InboxRoute(), options)
+        TopLevelDestination.OUTBOX -> navigate(OutboxRoute(), options)
         TopLevelDestination.APPS -> navigate(AppsRoute, options)
         TopLevelDestination.RULES -> navigate(RulesRoute, options)
         TopLevelDestination.SETTINGS -> navigate(SettingsRoute, options)
@@ -250,7 +319,7 @@ private fun NavHostController.openTarget(target: OpenTarget) {
         launchSingleTop = true
     }
     when (target) {
-        is OpenTarget.Inbox -> navigate(InboxRoute(transactionId = target.transactionId), options)
+        is OpenTarget.Outbox -> navigate(OutboxRoute(transactionId = target.transactionId), options)
         is OpenTarget.Home -> navigate(HomeRoute(notificationId = target.notificationId), options)
     }
 }

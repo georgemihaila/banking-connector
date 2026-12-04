@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="outbox_approved">Approved</string>
+    <string name="outbox_attempts">Attempts: %1$d</string>
+    <string name="outbox_card">card ••%1$s</string>
+    <string name="outbox_empty_body">Expenses Claude found for the first time show up here. Approve to send them and to trust similar ones next time.</string>
+    <string name="outbox_empty_title">All caught up</string>
+    <string name="outbox_intro">Expenses Claude found for the first time. Swipe right to approve, left to reject.</string>
+    <string name="outbox_queue_empty_body">Approved transactions are sent from here. Nothing is waiting right now.</string>
+    <string name="outbox_queue_empty_title">Nothing waiting to send</string>
+    <string name="outbox_queue_hint">Waiting to reach your budget app. Items that failed show why.</string>
+    <string name="outbox_rejected">Rejected</string>
+    <string name="outbox_sent_empty_body">Transactions appear here once they reach your budget app.</string>
+    <string name="outbox_sent_empty_title">Nothing sent yet</string>
+    <string name="outbox_tab_queue">Queue (%1$d)</string>
+    <string name="outbox_tab_review">To review (%1$d)</string>
+    <string name="outbox_tab_sent">Sent (%1$d)</string>
+    <string name="outbox_transfer_in">Transfer in (linked)</string>
+    <string name="outbox_transfer_out">Transfer out (linked)</string>
+    <string name="tab_outbox">Outbox</string>
+    <string name="outbox_record_title">Transaction</string>
+    <string name="outbox_field_type">Type</string>
+    <string name="outbox_field_currency">Currency</string>
+    <string name="outbox_field_category">Category</string>
+    <string name="outbox_field_account">Account</string>
+    <string name="outbox_field_card">Card</string>
+    <string name="outbox_card_number">••%1$s</string>
+    <string name="outbox_field_date">Date</string>
+    <string name="outbox_field_sent_to">Sent to</string>
+    <string name="outbox_field_sent">Sent</string>
+    <string name="outbox_field_reference">Reference</string>
+    <string name="outbox_field_transfer">Transfer</string>
+    <string name="outbox_transfer_to">To %1$s</string>
+    <string name="outbox_transfer_from">From %1$s</string>
+    <string name="outbox_original_notification">Original notification</string>
+</resources>

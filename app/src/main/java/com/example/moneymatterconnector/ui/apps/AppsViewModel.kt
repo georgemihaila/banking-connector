@@ -5,13 +5,19 @@ import androidx.lifecycle.viewModelScope
 import com.example.moneymatterconnector.data.MonitoredApp
 import com.example.moneymatterconnector.data.repository.AppRepository
 import com.example.moneymatterconnector.data.repository.InstalledApp
+import com.example.moneymatterconnector.data.repository.PresetImportResult
+import com.example.moneymatterconnector.data.repository.PresetImporter
 import com.example.moneymatterconnector.data.repository.SettingsRepository
+import com.example.moneymatterconnector.domain.presets.BankPreset
 import com.example.moneymatterconnector.net.Account
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -20,6 +26,8 @@ import javax.inject.Inject
 data class AppsUiState(
     val monitored: List<MonitoredApp> = emptyList(),
     val installed: List<InstalledApp>? = null,
+    /** True while the installed-app list is being read from the phone. */
+    val installedLoading: Boolean = false,
     val accounts: List<Account> = emptyList(),
     val defaultAccountId: String? = null,
     /** False for a destination that takes no account, such as a CSV file. The account choice is then hidden. */
@@ -30,25 +38,52 @@ data class AppsUiState(
 class AppsViewModel @Inject constructor(
     private val apps: AppRepository,
     private val settings: SettingsRepository,
+    private val presets: PresetImporter,
 ) : ViewModel() {
 
-    private val installed = MutableStateFlow<List<InstalledApp>?>(null)
+    private val importOutcomes = Channel<PresetImportResult>(Channel.BUFFERED)
 
-    val uiState: StateFlow<AppsUiState> = combine(apps.monitored, settings.state, installed) { monitored, s, installedApps ->
+    /** One item per finished import, for the screen to show as a snackbar. */
+    val presetImports: Flow<PresetImportResult> = importOutcomes.receiveAsFlow()
+
+    /** Starts as the list already read in this process, if any. Nothing reads the phone's package list until [loadInstalled]. */
+    private val installed = MutableStateFlow(apps.cachedInstalledApps())
+    private val installedLoading = MutableStateFlow(false)
+
+    val uiState: StateFlow<AppsUiState> = combine(apps.monitored, settings.state, installed, installedLoading) {
+        monitored, s, installedApps, loading ->
         AppsUiState(
             monitored = monitored,
             installed = installedApps,
+            installedLoading = loading,
             accounts = s.accounts,
             defaultAccountId = s.defaultAccountId,
             requiresAccount = s.activeRequiresAccount,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppsUiState())
 
-    init {
-        viewModelScope.launch { installed.value = apps.installedApps() }
+    /**
+     * Reads the phone's installed apps, unless they are already loaded or loading. Called only when the user opens
+     * the list or starts a search. The repository keeps the result, so coming back to this page does not reread it.
+     */
+    fun loadInstalled() {
+        if (installed.value != null || installedLoading.value) return
+        installedLoading.value = true
+        viewModelScope.launch {
+            try {
+                installed.value = apps.installedApps()
+            } finally {
+                installedLoading.value = false
+            }
+        }
     }
 
     fun setEnabled(app: InstalledApp, enabled: Boolean) = viewModelScope.launch { apps.setEnabled(app, enabled) }
 
     fun setAccount(app: InstalledApp, accountId: String?) = viewModelScope.launch { apps.setAccount(app, accountId) }
+
+    /** Adds the preset's default rules for the active destination, then reports the counts through [presetImports]. */
+    fun importPreset(preset: BankPreset) = viewModelScope.launch {
+        importOutcomes.send(presets.importPreset(preset))
+    }
 }

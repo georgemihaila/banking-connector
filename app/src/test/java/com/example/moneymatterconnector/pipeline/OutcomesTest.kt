@@ -58,7 +58,7 @@ class OutcomesTest {
         )
         assertEquals(OutcomeKind.PENDING_APPROVAL, outcome.kind)
         assertEquals("Pending approval", outcome.title)
-        assertTrue(outcome.text.contains("Inbox"))
+        assertTrue(outcome.text.contains("Outbox"))
         assertEquals(7L, outcome.approvalId)
     }
 

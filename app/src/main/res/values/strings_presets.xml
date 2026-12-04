@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="presets_import_action">Import default rules (%1$d)</string>
+    <string name="presets_confirm_title">Import rules for %1$s?</string>
+    <string name="presets_confirm_body">These rules are added for this app. A rule whose pattern you already have is skipped. Set categories on them afterwards in Rules.</string>
+    <string name="presets_confirm_action">Import</string>
+    <plurals name="presets_import_result">
+        <item quantity="one">Added %1$d rule, %2$d already existed</item>
+        <item quantity="other">Added %1$d rules, %2$d already existed</item>
+    </plurals>
+</resources>

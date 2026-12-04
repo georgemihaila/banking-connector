@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.destination.DestinationType
 import com.example.moneymatterconnector.ui.components.CardListItem
+import com.example.moneymatterconnector.ui.components.DestinationIcon
 import com.example.moneymatterconnector.ui.components.MutedText
 import com.example.moneymatterconnector.ui.components.SubPageScaffold
 import com.example.moneymatterconnector.ui.components.listContentPadding
@@ -42,6 +43,7 @@ fun DestinationsScreen(
             item { MutedText(stringResource(R.string.destinations_intro)) }
             items(state.rows, key = { it.type.name }) { row ->
                 CardListItem(
+                    leading = { DestinationIcon(row.type) },
                     headline = { Text(row.name) },
                     supporting = {
                         Text(

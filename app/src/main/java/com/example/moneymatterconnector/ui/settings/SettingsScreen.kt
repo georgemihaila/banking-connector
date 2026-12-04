@@ -1,6 +1,7 @@
 package com.example.moneymatterconnector.ui.settings
 
 import com.example.moneymatterconnector.ui.components.CardListItem
+import com.example.moneymatterconnector.ui.components.DestinationIcon
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,13 +18,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.BatterySaver
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -52,14 +57,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.ReviewMode
 import com.example.moneymatterconnector.data.repository.ServerStatus
+import com.example.moneymatterconnector.security.AppLockMode
 import com.example.moneymatterconnector.ui.components.SectionTitle
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
 import com.example.moneymatterconnector.ui.components.listContentPadding
 import com.example.moneymatterconnector.ui.components.nameOf
 import com.example.moneymatterconnector.ui.components.rememberResumeKey
 import com.example.moneymatterconnector.ui.components.reviewModeLabel
+import com.example.moneymatterconnector.ui.lock.AppLockViewModel
+import com.example.moneymatterconnector.ui.lock.label
 
 private enum class SettingsDialog { DEFAULT_ACCOUNT, REVIEW_MODE, CURRENCY, DEDUP }
+
+/** Project page opened from the About section. */
+private const val SOURCE_URL = "https://github.com/georgemihaila/moneymatter-connector"
 
 /**
  * The settings list. Grouped rows show the current value under each title. Destination and Claude open their own
@@ -68,11 +79,16 @@ private enum class SettingsDialog { DEFAULT_ACCOUNT, REVIEW_MODE, CURRENCY, DEDU
 @Composable
 fun SettingsScreen(
     vm: SettingsViewModel = hiltViewModel(),
+    lockVm: AppLockViewModel = hiltViewModel(),
     onOpenDestinations: () -> Unit,
     onOpenClaude: () -> Unit,
     onOpenSimulate: () -> Unit,
+    onOpenBackup: () -> Unit,
+    onOpenAppLock: () -> Unit,
+    onOpenSetup: () -> Unit,
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val lockState by lockVm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resume = rememberResumeKey()
     LaunchedEffect(resume) { vm.onResume() }
@@ -81,9 +97,13 @@ fun SettingsScreen(
     SettingsContent(
         state = state,
         appVersion = appVersion,
+        appLockMode = lockState.mode,
         onOpenDestinations = onOpenDestinations,
         onOpenClaude = onOpenClaude,
         onOpenSimulate = onOpenSimulate,
+        onOpenBackup = onOpenBackup,
+        onOpenAppLock = onOpenAppLock,
+        onOpenSetup = onOpenSetup,
         onSetDefaultAccount = vm::setDefaultAccount,
         onSetReviewMode = vm::setReviewMode,
         onSetCurrency = vm::setDefaultCurrency,
@@ -99,9 +119,13 @@ fun SettingsScreen(
 fun SettingsContent(
     state: SettingsUiState,
     appVersion: String,
+    appLockMode: AppLockMode,
     onOpenDestinations: () -> Unit,
     onOpenClaude: () -> Unit,
     onOpenSimulate: () -> Unit,
+    onOpenBackup: () -> Unit,
+    onOpenAppLock: () -> Unit,
+    onOpenSetup: () -> Unit,
     onSetDefaultAccount: (String?) -> Unit,
     onSetReviewMode: (ReviewMode) -> Unit,
     onSetCurrency: (String) -> Unit,
@@ -112,6 +136,7 @@ fun SettingsContent(
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
     val defaultAccountName = state.accounts.nameOf(state.defaultAccountId)
     val notSet = stringResource(R.string.not_set)
+    val uriHandler = LocalUriHandler.current
 
     when (dialog) {
         SettingsDialog.DEFAULT_ACCOUNT -> ChoiceDialog(
@@ -169,7 +194,7 @@ fun SettingsContent(
             item { SectionTitle(stringResource(R.string.settings_group_account)) }
             item {
                 SettingsRow(
-                    icon = Icons.Filled.SwapHoriz,
+                    leading = { DestinationIcon(state.destinationType, size = 32.dp) },
                     title = stringResource(R.string.settings_destination),
                     supporting = destinationSummary(state),
                     onClick = onOpenDestinations,
@@ -224,6 +249,14 @@ fun SettingsContent(
             item { SectionTitle(stringResource(R.string.settings_group_system)) }
             item {
                 SettingsRow(
+                    icon = Icons.Filled.Lock,
+                    title = stringResource(R.string.app_lock_title),
+                    supporting = appLockMode.label(),
+                    onClick = onOpenAppLock,
+                )
+            }
+            item {
+                SettingsRow(
                     icon = Icons.Filled.Notifications,
                     title = stringResource(R.string.settings_notification_access),
                     supporting = stringResource(
@@ -246,10 +279,28 @@ fun SettingsContent(
             item { SectionTitle(stringResource(R.string.settings_group_tools)) }
             item {
                 SettingsRow(
+                    icon = Icons.Filled.PlayArrow,
+                    title = stringResource(R.string.setup_run_again),
+                    supporting = stringResource(R.string.setup_run_again_supporting),
+                    onClick = onOpenSetup,
+                )
+            }
+            item {
+                SettingsRow(
                     icon = Icons.Filled.Science,
                     title = stringResource(R.string.settings_simulate),
                     supporting = stringResource(R.string.settings_simulate_supporting),
                     onClick = onOpenSimulate,
+                )
+            }
+
+            item { SectionTitle(stringResource(R.string.settings_group_data)) }
+            item {
+                SettingsRow(
+                    icon = Icons.Filled.Backup,
+                    title = stringResource(R.string.settings_backup),
+                    supporting = stringResource(R.string.settings_backup_supporting),
+                    onClick = onOpenBackup,
                 )
             }
 
@@ -260,6 +311,14 @@ fun SettingsContent(
                     title = stringResource(R.string.settings_app_version),
                     supporting = appVersion.ifBlank { notSet },
                     onClick = null,
+                )
+            }
+            item {
+                SettingsRow(
+                    icon = Icons.Filled.Code,
+                    title = stringResource(R.string.settings_source_code),
+                    supporting = SOURCE_URL.removePrefix("https://"),
+                    onClick = { uriHandler.openUri(SOURCE_URL) },
                 )
             }
         }
@@ -286,11 +345,25 @@ private fun SettingsRow(
     title: String,
     supporting: String,
     onClick: (() -> Unit)?,
+) = SettingsRow(
+    leading = { Icon(icon, contentDescription = null) },
+    title = title,
+    supporting = supporting,
+    onClick = onClick,
+)
+
+/** The same row with any leading content, such as a destination's icon. */
+@Composable
+private fun SettingsRow(
+    leading: @Composable () -> Unit,
+    title: String,
+    supporting: String,
+    onClick: (() -> Unit)?,
 ) {
     CardListItem(
         modifier = Modifier,
         onClick = onClick,
-        leading = { Icon(icon, contentDescription = null) },
+        leading = leading,
         headline = { Text(title) },
         supporting = { Text(supporting, maxLines = 2) },
     )

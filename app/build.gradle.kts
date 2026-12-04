@@ -6,6 +6,19 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+// Optional CI inputs. Local builds use the defaults below.
+// CI passes -PversionCode=<run_number> and -PversionName=1.0.<run_number>.
+val ciVersionCode: Int = (findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
+val ciVersionName: String = (findProperty("versionName") as String?) ?: "1.0"
+
+/** Reads a signing value from a Gradle property or env var. Returns null when absent or blank. */
+fun signingValue(name: String): String? =
+    (findProperty(name) as String?)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(name)?.takeIf { it.isNotBlank() }
+
+// Release signing is only configured when a keystore path is provided.
+val releaseKeystorePath: String? = signingValue("ANDROID_KEYSTORE_PATH")
+
 android {
     namespace = "com.example.moneymatterconnector"
     compileSdk {
@@ -16,8 +29,8 @@ android {
         applicationId = "com.example.moneymatterconnector"
         minSdk = 37
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = ciVersionCode
+        versionName = ciVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -30,8 +43,20 @@ android {
         )
     }
 
+    signingConfigs {
+        if (releaseKeystorePath != null) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = signingValue("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("ANDROID_KEY_ALIAS")
+                keyPassword = signingValue("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -77,6 +102,9 @@ dependencies {
 
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.security.crypto)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.fragment)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.play.services.location)

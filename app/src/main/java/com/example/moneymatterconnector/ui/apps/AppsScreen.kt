@@ -8,14 +8,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -23,12 +25,11 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SearchBar
-import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,8 +46,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.MonitoredApp
 import com.example.moneymatterconnector.data.repository.InstalledApp
+import com.example.moneymatterconnector.domain.presets.BankPreset
+import com.example.moneymatterconnector.domain.presets.BankPresets
 import com.example.moneymatterconnector.net.Account
 import com.example.moneymatterconnector.ui.components.AppIcon
+import com.example.moneymatterconnector.ui.components.FloatingSearch
+import com.example.moneymatterconnector.ui.components.LocalSnackbarHostState
 import com.example.moneymatterconnector.ui.components.SectionTitle
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
 import com.example.moneymatterconnector.ui.components.listContentPadding
@@ -59,16 +65,29 @@ import com.example.moneymatterconnector.ui.components.nameOf
 @Composable
 fun AppsScreen(vm: AppsViewModel = hiltViewModel()) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val snackbar = LocalSnackbarHostState.current
+    val resources = LocalContext.current.resources
+    // Each finished preset import is reported once, as "Added X rules, Y already existed".
+    LaunchedEffect(vm) {
+        vm.presetImports.collect { result ->
+            snackbar.showSnackbar(
+                resources.getQuantityString(R.plurals.presets_import_result, result.added, result.added, result.skipped),
+            )
+        }
+    }
     AppsContent(
         state = state,
         onSetEnabled = vm::setEnabled,
         onSetAccount = vm::setAccount,
+        onLoadInstalled = vm::loadInstalled,
+        onImportPreset = vm::importPreset,
     )
 }
 
 /**
  * The stateless Apps page. Monitored apps are listed first; the rest of the installed apps
- * sit under "Add apps", collapsed until you ask for them.
+ * sit under "Add apps", collapsed until you ask for them. The installed list is read from the phone only when
+ * you ask for it, by [onLoadInstalled]: from the toggle, or from a search.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -76,10 +95,18 @@ fun AppsContent(
     state: AppsUiState,
     onSetEnabled: (InstalledApp, Boolean) -> Unit,
     onSetAccount: (InstalledApp, String?) -> Unit,
+    onLoadInstalled: () -> Unit,
+    onImportPreset: (BankPreset) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var showAll by rememberSaveable { mutableStateOf(false) }
     var accountFor by remember { mutableStateOf<MonitoredApp?>(null) }
+    // The preset whose import the user is confirming, if any.
+    var presetFor by remember { mutableStateOf<BankPreset?>(null) }
+    // A search needs the installed list, so it is read as soon as the search has text.
+    val hasQuery = query.isNotBlank()
+    LaunchedEffect(hasQuery) { if (hasQuery) onLoadInstalled() }
 
     val monitored = state.monitored
     val installed = state.installed
@@ -108,7 +135,29 @@ fun AppsContent(
         )
     }
 
-    TopLevelScaffold(title = stringResource(R.string.tab_apps)) { padding ->
+    presetFor?.let { preset ->
+        ImportPresetDialog(
+            preset = preset,
+            onConfirm = {
+                onImportPreset(preset)
+                presetFor = null
+            },
+            onDismiss = { presetFor = null },
+        )
+    }
+
+    TopLevelScaffold(
+        title = stringResource(R.string.tab_apps),
+        floatingActionButton = {
+            FloatingSearch(
+                query = query,
+                onQueryChange = { query = it },
+                expanded = searchOpen,
+                onExpandedChange = { searchOpen = it },
+                placeholder = stringResource(R.string.apps_search),
+            )
+        },
+    ) { padding ->
         LazyColumn(
             contentPadding = listContentPadding(padding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -119,24 +168,6 @@ fun AppsContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            item {
-                SearchBar(
-                    inputField = {
-                        SearchBarDefaults.InputField(
-                            query = query,
-                            onQueryChange = { query = it },
-                            onSearch = {},
-                            expanded = false,
-                            onExpandedChange = {},
-                            placeholder = { Text(stringResource(R.string.apps_search)) },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        )
-                    },
-                    expanded = false,
-                    onExpandedChange = {},
-                    modifier = Modifier.fillMaxWidth(),
-                ) {}
             }
 
             if (selected.isNotEmpty()) {
@@ -150,6 +181,8 @@ fun AppsContent(
                         hasAccounts = accounts.isNotEmpty(),
                         onToggle = { onSetEnabled(InstalledApp(m.packageName, m.label), false) },
                         onOpenAccount = { accountFor = m },
+                        preset = BankPresets.forPackage(m.packageName),
+                        onImportPreset = { presetFor = it },
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -158,18 +191,26 @@ fun AppsContent(
             item { SectionTitle(stringResource(R.string.apps_add)) }
             item {
                 val loaded = installed
-                if (loaded == null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.size(12.dp))
-                        Text(stringResource(R.string.apps_loading), style = MaterialTheme.typography.bodyMedium)
-                    }
-                } else {
-                    TextButton(onClick = { showAll = !showAll }) {
+                when {
+                    loaded != null -> TextButton(onClick = { showAll = !showAll }) {
                         Text(
                             if (showAvailable && query.isBlank()) stringResource(R.string.apps_hide_installed)
                             else stringResource(R.string.apps_show_installed, available.size),
                         )
+                    }
+                    state.installedLoading || showAll || hasQuery -> Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    ) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.size(12.dp))
+                        Text(stringResource(R.string.apps_loading), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    else -> TextButton(onClick = {
+                        showAll = true
+                        onLoadInstalled()
+                    }) {
+                        Text(stringResource(R.string.apps_show_installed_plain))
                     }
                 }
             }
@@ -195,6 +236,9 @@ private fun MonitoredAppRow(
     hasAccounts: Boolean,
     onToggle: () -> Unit,
     onOpenAccount: () -> Unit,
+    /** The bank's default rules, if a preset covers this app. Null shows no import action. */
+    preset: BankPreset?,
+    onImportPreset: (BankPreset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CardListItem(
@@ -233,9 +277,41 @@ private fun MonitoredAppRow(
                         )
                     }
                 }
+                if (preset != null) {
+                    TextButton(
+                        onClick = { onImportPreset(preset) },
+                        contentPadding = PaddingValues(horizontal = 0.dp),
+                    ) {
+                        Text(stringResource(R.string.presets_import_action, preset.rules.size))
+                    }
+                }
             }
         },
         trailing = { Switch(checked = true, onCheckedChange = { onToggle() }) },
+    )
+}
+
+/** Lists the rules a preset would add, and asks before adding them. */
+@Composable
+private fun ImportPresetDialog(preset: BankPreset, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.presets_confirm_title, preset.displayName)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.presets_confirm_body), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
+                preset.rules.forEach { rule ->
+                    Text(
+                        rule.description,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.presets_confirm_action)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 

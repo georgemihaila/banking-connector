@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Moneymatter.Connector</string>
+    <string name="app_name">Banking connector</string>
     <string name="action_allow">Allow</string>
     <string name="action_allow_battery">Allow unrestricted battery</string>
     <string name="action_allow_location">Allow location</string>
@@ -53,23 +53,6 @@
     <string name="home_recent">Recent notifications</string>
     <string name="home_summary">Overview</string>
     <string name="home_waiting_review">Waiting to review</string>
-    <string name="inbox_approved">Approved</string>
-    <string name="inbox_attempts">Attempts: %1$d</string>
-    <string name="inbox_card">card ••%1$s</string>
-    <string name="inbox_empty_body">Expenses Claude found for the first time show up here. Approve to send them and to trust similar ones next time.</string>
-    <string name="inbox_empty_title">All caught up</string>
-    <string name="inbox_intro">Expenses Claude found for the first time. Swipe right to approve, left to reject.</string>
-    <string name="inbox_queue_empty_body">Approved transactions are sent from here. Nothing is waiting right now.</string>
-    <string name="inbox_queue_empty_title">Nothing waiting to send</string>
-    <string name="inbox_queue_hint">Waiting to reach your budget app. Items that failed show why.</string>
-    <string name="inbox_rejected">Rejected</string>
-    <string name="inbox_sent_empty_body">Transactions appear here once they reach your budget app.</string>
-    <string name="inbox_sent_empty_title">Nothing sent yet</string>
-    <string name="inbox_tab_queue">Queue (%1$d)</string>
-    <string name="inbox_tab_review">To review (%1$d)</string>
-    <string name="inbox_tab_sent">Sent (%1$d)</string>
-    <string name="inbox_transfer_in">Transfer in (linked)</string>
-    <string name="inbox_transfer_out">Transfer out (linked)</string>
     <string name="no_category">No category</string>
     <string name="none">None</string>
     <string name="not_set">Not set</string>
@@ -248,7 +231,6 @@
     <string name="status_transaction">Transaction</string>
     <string name="tab_apps">Apps</string>
     <string name="tab_home">Home</string>
-    <string name="tab_inbox">Inbox</string>
     <string name="tab_rules">Rules</string>
     <string name="tab_settings">Settings</string>
     <string name="time_never">never</string>

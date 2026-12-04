@@ -21,10 +21,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +40,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -55,9 +54,11 @@ import com.example.moneymatterconnector.data.NotifStatus
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxState
 import com.example.moneymatterconnector.data.repository.ServerStatus
+import com.example.moneymatterconnector.destination.DestinationType
 import com.example.moneymatterconnector.ui.PermissionsCard
 import com.example.moneymatterconnector.ui.appDetailsIntent
 import com.example.moneymatterconnector.ui.components.AmountText
+import com.example.moneymatterconnector.ui.components.DestinationIcon
 import com.example.moneymatterconnector.ui.components.CategoryPickerSheet
 import com.example.moneymatterconnector.ui.components.DayHeader
 import com.example.moneymatterconnector.ui.components.EmptyState
@@ -70,6 +71,7 @@ import com.example.moneymatterconnector.ui.components.groupByDay
 import com.example.moneymatterconnector.ui.components.listContentPadding
 import com.example.moneymatterconnector.ui.components.notifStatusLabel
 import com.example.moneymatterconnector.ui.components.notifStatusTone
+import com.example.moneymatterconnector.ui.components.RecordSheet
 import com.example.moneymatterconnector.ui.components.relativeTime
 import com.example.moneymatterconnector.ui.components.rememberResumeKey
 import com.example.moneymatterconnector.ui.components.shortDateTime
@@ -80,7 +82,7 @@ import com.example.moneymatterconnector.ui.components.txStateLabel
  * This is the stateful entry point; it reads the ViewModel and forwards the permission requests.
  */
 @Composable
-fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenInbox: () -> Unit, focusNotificationId: Long? = null) {
+fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenOutbox: () -> Unit, focusNotificationId: Long? = null) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resume = rememberResumeKey()
@@ -104,7 +106,7 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenInbox: () -> Unit, foc
     HomeContent(
         state = state,
         focusNotificationId = focusNotificationId,
-        onOpenInbox = onOpenInbox,
+        onOpenOutbox = onOpenOutbox,
         onSetCategory = vm::onSetCategory,
         onOpenListenerSettings = { context.startActivity(vm.listenerSettingsIntent()) },
         onRequestNotifications = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
@@ -119,7 +121,7 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenInbox: () -> Unit, foc
 @Composable
 fun HomeContent(
     state: HomeUiState,
-    onOpenInbox: () -> Unit,
+    onOpenOutbox: () -> Unit,
     onSetCategory: (TransactionRecord, String?, Boolean) -> Unit,
     onOpenListenerSettings: () -> Unit,
     onRequestNotifications: () -> Unit,
@@ -135,9 +137,11 @@ fun HomeContent(
     var changing by remember { mutableStateOf<TransactionRecord?>(null) }
     // Set after a category is picked for a rule-made transaction: asks whether the rule should change too.
     var chosen by remember { mutableStateOf<Pair<TransactionRecord, String?>?>(null) }
-    // The focused notification is opened once, so dismissing its sheet does not bring it back.
+    // The focused notification is opened once, so dismissing its sheet does not bring it back. It is saved with the
+    // page, not just remembered: switching tabs leaves this page's composition, and the back stack still holds the
+    // old notification id, so a plain remember would open the same sheet again on the next visit to Home.
     // The MoneyMatter status is only checked while this page is resumed: once on arrival, then every minute.
-    var focusHandled by remember(focusNotificationId) { mutableStateOf(false) }
+    var focusHandled by rememberSaveable(focusNotificationId) { mutableStateOf(false) }
 
     // Relative times are read again every 30 seconds, so "5 min. ago" keeps counting while the page is open.
     val now by produceState(System.currentTimeMillis()) {
@@ -211,6 +215,7 @@ fun HomeContent(
                     now = now,
                     server = state.server,
                     destinationName = state.destinationName,
+                    destinationType = state.destinationType,
                 )
             }
             item {
@@ -228,7 +233,7 @@ fun HomeContent(
                     waiting = state.pendingCount,
                     queued = state.queuedCount,
                     lastCapturedAt = state.lastCapturedAt,
-                    onWaitingClick = onOpenInbox,
+                    onWaitingClick = onOpenOutbox,
                     now = now,
                 )
             }
@@ -266,6 +271,7 @@ private fun ListenerStatusRow(
     now: Long,
     server: ServerStatus,
     destinationName: String,
+    destinationType: DestinationType,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -276,6 +282,8 @@ private fun ListenerStatusRow(
             tone = if (listening) Tone.SUCCESS else Tone.ERROR,
         )
         Spacer(Modifier.width(8.dp))
+        DestinationIcon(destinationType, size = 24.dp)
+        Spacer(Modifier.width(6.dp))
         ServerPill(server, destinationName)
         Spacer(Modifier.weight(1f))
         Text(
@@ -384,7 +392,6 @@ private fun NotificationRow(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotificationSheet(
     n: CapturedNotification,
@@ -394,54 +401,45 @@ private fun NotificationSheet(
     onDismiss: () -> Unit,
 ) {
     val created = tx != null && n.status == NotifStatus.TRANSACTION
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    n.appLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+    RecordSheet(
+        sourceLabel = n.appLabel,
+        statusLabel = notifStatusLabel(n.status),
+        statusTone = notifStatusTone(n.status),
+        onDismiss = onDismiss,
+    ) {
+        Text(n.title.ifBlank { stringResource(R.string.notif_no_title) }, style = MaterialTheme.typography.titleLarge)
+        Text(n.text, style = MaterialTheme.typography.bodyLarge)
+        n.note?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(
+            shortDateTime(n.postedAt),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (tx != null && created) {
+            HorizontalDivider()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AmountText(
+                    tx = tx,
                     modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge,
                 )
-                StatusPill(label = notifStatusLabel(n.status), tone = notifStatusTone(n.status))
-            }
-            Text(n.title.ifBlank { stringResource(R.string.notif_no_title) }, style = MaterialTheme.typography.titleLarge)
-            Text(n.text, style = MaterialTheme.typography.bodyLarge)
-            n.note?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                StatusPill(label = txStateLabel(tx.state))
             }
             Text(
-                shortDateTime(n.postedAt),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                stringResource(R.string.notif_category, categoryName ?: stringResource(R.string.none)),
+                style = MaterialTheme.typography.bodyMedium,
             )
-
-            if (tx != null && created) {
-                HorizontalDivider()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AmountText(
-                        tx = tx,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    StatusPill(label = txStateLabel(tx.state))
-                }
+            if (tx.state == TxState.SENT) {
                 Text(
-                    stringResource(R.string.notif_category, categoryName ?: stringResource(R.string.none)),
-                    style = MaterialTheme.typography.bodyMedium,
+                    stringResource(R.string.notif_sent_change_in_app),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (tx.state == TxState.SENT) {
-                    Text(
-                        stringResource(R.string.notif_sent_change_in_app),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Button(onClick = onChangeCategory) { Text(stringResource(R.string.action_change_category)) }
-                }
+            } else {
+                Button(onClick = onChangeCategory) { Text(stringResource(R.string.action_change_category)) }
             }
         }
     }
