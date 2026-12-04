@@ -11,6 +11,7 @@ import com.example.moneymatterconnector.destination.DestinationKeys
 import com.example.moneymatterconnector.destination.DestinationSettings
 import com.example.moneymatterconnector.destination.DestinationType
 import com.example.moneymatterconnector.destination.LegacyMigration
+import com.example.moneymatterconnector.destination.newInstallId
 import com.example.moneymatterconnector.net.ClaudePrompts
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -83,6 +84,15 @@ class Settings(context: Context) : DestinationSettings {
     var lastConnectedAt: Long by long(KEY_LAST_CONNECTED)
 
     val hasClaude: Boolean get() = claudeKey.isNotBlank()
+
+    /** Made on first use and saved, so every later send from this install uses the same id. */
+    @Synchronized
+    override fun installId(): String {
+        prefs.getString(KEY_INSTALL_ID, null)?.takeIf { it.isNotEmpty() }?.let { return it }
+        val created = newInstallId()
+        prefs.edit { putString(KEY_INSTALL_ID, created) }
+        return created
+    }
 
     override fun config(type: DestinationType): Map<String, String> =
         DestinationJson.decodeMap(prefs.getString(DestinationKeys.config(type), null))
@@ -183,5 +193,6 @@ class Settings(context: Context) : DestinationSettings {
         private const val KEY_DEDUP = "dedup_minutes"
         private const val KEY_LAST_CAPTURED = "last_captured"
         private const val KEY_LAST_CONNECTED = "last_connected"
+        private const val KEY_INSTALL_ID = "install_id"
     }
 }

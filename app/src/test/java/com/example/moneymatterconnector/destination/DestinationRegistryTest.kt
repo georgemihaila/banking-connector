@@ -60,11 +60,11 @@ class DestinationRegistryTest {
     @Test
     fun outgoingTransactionUsesAStableIdempotencyKeyAndTwoDecimalAmount() {
         val tx = OutgoingTransaction(
-            id = 42, type = com.example.moneymatterconnector.data.TxType.EXPENSE, amountMinor = 1250, currency = "RON",
+            id = 42, installId = "install001", type = com.example.moneymatterconnector.data.TxType.EXPENSE, amountMinor = 1250, currency = "RON",
             merchant = null, cardLast4 = null, occurredAt = 0, accountId = null, categoryId = null, note = null, location = null,
         )
 
-        assertEquals("mmc-42", tx.externalId)
+        assertEquals("mmc-install001-42", tx.externalId)
         assertEquals(0, BigDecimal("12.50").compareTo(tx.amount))
     }
 }

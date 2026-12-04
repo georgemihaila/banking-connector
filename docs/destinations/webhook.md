@@ -27,7 +27,7 @@ test does not prove the server is reachable. The first real send is the proof.
 ```json
 {
   "version": 1,
-  "externalId": "mmc-42",
+  "externalId": "mmc-k3q9z2x7ab-42",
   "id": 42,
   "type": "EXPENSE",
   "amountMinor": 1250,
@@ -46,7 +46,7 @@ test does not prove the server is reachable. The first real send is the proof.
 | Field | Type | Meaning |
 |---|---|---|
 | `version` | integer | Payload version. Currently `1`. |
-| `externalId` | string | `mmc-<id>`. Stable for one transaction. Use it to ignore repeats. |
+| `externalId` | string | `mmc-<install id>-<id>`. Stable for one transaction. Use it to ignore repeats. |
 | `id` | integer | The app's local transaction id. It restarts if the app is reinstalled, so pair it with `externalId` only within one install. |
 | `type` | string | `EXPENSE`, `INCOME` or `TRANSFER`. Transfers are sent as two separate legs, each with its own `externalId`. |
 | `amountMinor` | integer | Amount in minor units (cents for a 2-decimal currency). |

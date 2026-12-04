@@ -29,7 +29,7 @@ permission. Remove credentials does not release it.
 
 | # | Column | Value |
 |---|---|---|
-| 1 | `external_id` | `mmc-<id>`. Stable for one transaction; see Idempotency. |
+| 1 | `external_id` | `mmc-<install id>-<id>`. Stable for one transaction; see Idempotency. |
 | 2 | `date` | Local date, `yyyy-MM-dd`, from the device time zone when the row is written. |
 | 3 | `time` | Local time, `HH:mm:ss`. |
 | 4 | `type` | `EXPENSE`, `INCOME` or `TRANSFER`. |

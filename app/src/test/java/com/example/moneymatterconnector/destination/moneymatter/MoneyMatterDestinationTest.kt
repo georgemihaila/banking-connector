@@ -62,6 +62,7 @@ class MoneyMatterDestinationTest {
         categoryId: String? = "food",
     ) = OutgoingTransaction(
         id = 42,
+        installId = "install001",
         type = type,
         amountMinor = 1250,
         currency = "RON",

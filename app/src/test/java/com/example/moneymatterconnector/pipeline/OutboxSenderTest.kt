@@ -94,6 +94,7 @@ class OutboxSenderTest {
             transactions = transactions,
             notifications = UnusedNotificationDao(),
             registry = registry,
+            settings = settings,
             text = text,
             notices = notices,
         )
@@ -144,7 +145,7 @@ class OutboxSenderTest {
         val out = f.ynab.sent.single()
         assertEquals("bank", out.accountId)
         assertEquals("food", out.categoryId)
-        assertEquals("mmc-${tx.id}", out.externalId)
+        assertEquals("mmc-install001-${tx.id}", out.externalId)
     }
 
     @Test

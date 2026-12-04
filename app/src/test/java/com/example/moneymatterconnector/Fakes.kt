@@ -193,7 +193,7 @@ object NoopNotificationHandler : NotificationHandler {
 }
 
 /** Settings kept in memory, with the same rules as the real ones: each destination has its own values. */
-class FakeDestinationSettings : DestinationSettings {
+class FakeDestinationSettings(private val fixedInstallId: String = "install001") : DestinationSettings {
     private val active = MutableStateFlow(DestinationType.MONEYMATTER)
     private val configs = mutableMapOf<DestinationType, Map<String, String>>()
     private val catalogs = mutableMapOf<DestinationType, Catalog>()
@@ -207,6 +207,8 @@ class FakeDestinationSettings : DestinationSettings {
         }
 
     override val activeDestinationChanges: Flow<DestinationType> get() = active
+
+    override fun installId(): String = fixedInstallId
 
     override fun config(type: DestinationType): Map<String, String> = configs[type].orEmpty()
 

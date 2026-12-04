@@ -92,7 +92,7 @@ Body (one transaction; the spec says a body holds `transaction` or `transactions
     "payee_name": "Shop",
     "category_id": "<uuid>",
     "memo": "Card payment at Shop",
-    "import_id": "mmc-42"
+    "import_id": "mmc-k3q9z2x7ab-42"
   }
 }
 ```
@@ -134,7 +134,7 @@ Responses:
 
 ## Dedup / idempotency field
 
-- `import_id` = `mmc-<transaction id>` (`OutgoingTransaction.externalId`). 23 characters at most, under the spec's
+- `import_id` = `mmc-<install id>-<transaction id>` (`OutgoingTransaction.externalId`). 34 characters at most, under the spec's
   limit of 36.
 - Spec behaviour (import_id description): the transaction is "considered 'imported'". A repeated import id on the same
   account is not created again. The server reports it as a 409, or, in the 201 body, as `duplicate_import_ids`.
@@ -160,10 +160,10 @@ Responses:
 
 ## Open items
 
-- **Reinstall collision (shared with Firefly):** the local transaction id restarts when the app is reinstalled, so
-  `mmc-<id>` can repeat. A new transaction could then match an old import on the same account. The 409 or
-  `duplicate_import_ids` answer would count it as sent, and nothing reaches YNAB. The fix belongs in
-  `OutgoingTransaction.externalId`, which is shared, so it was not changed here.
+- **Reinstall collision (fixed):** the local transaction id restarts when the app is reinstalled, so the import id
+  now includes a random install id, made once per install. A new install cannot reuse an old import id. A row that
+  timed out before the upgrade and is retried after it gets the new form, so if its first attempt had reached YNAB,
+  that one transaction could be imported twice.
 - **Group names are not shown in the category picker:** see the categories note above. Fixing it needs a group
   entry or a richer `Category` model, both shared changes.
 - **Not verified live:** the 409 response, the sign convention for transfers, and the `transaction_ids` shape in a

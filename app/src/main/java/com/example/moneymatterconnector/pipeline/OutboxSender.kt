@@ -7,6 +7,7 @@ import com.example.moneymatterconnector.data.TransactionDao
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxState
 import com.example.moneymatterconnector.destination.DestinationRegistry
+import com.example.moneymatterconnector.destination.DestinationSettings
 import com.example.moneymatterconnector.destination.DestinationText
 import com.example.moneymatterconnector.destination.GeoPoint
 import com.example.moneymatterconnector.destination.OutgoingTransaction
@@ -24,6 +25,7 @@ class OutboxSender @Inject constructor(
     private val transactions: TransactionDao,
     private val notifications: NotificationDao,
     private val registry: DestinationRegistry,
+    private val settings: DestinationSettings,
     private val text: DestinationText,
     private val notices: SendFailureNotices,
 ) {
@@ -50,6 +52,7 @@ class OutboxSender @Inject constructor(
                 val remoteId = destination.send(
                     OutgoingTransaction(
                         id = tx.id,
+                        installId = settings.installId(),
                         type = tx.type,
                         amountMinor = tx.amountMinor,
                         currency = tx.currency,
