@@ -45,7 +45,7 @@ permission. Remove credentials does not release it.
 
 ### Sign
 
-The amount column is signed, unlike the webhook payload. Income is positive. Expenses and transfer legs are negative,
+The amount column is signed. Income is positive. Expenses and transfer legs are negative,
 which matches how the MoneyMatter destination treats a transfer leg (it sends it as an expense). The `type` column
 says which kind the row is. A transfer leg is written as its own row, as in every destination.
 

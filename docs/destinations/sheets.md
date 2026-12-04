@@ -88,8 +88,7 @@ query parameters of the append call. `includeValuesInResponse` is not set.
 ## Amounts
 
 - The amount cell is a JSON number, so the sheet can sum it. Text cells are JSON strings.
-- Income is positive. Expenses and transfer legs are negative. This matches the CSV destination. The user has not yet
-  decided the sign convention for all destinations, so this may change for every destination together.
+- Income is positive. Expenses and transfer legs are negative. This matches the CSV destination.
 - Transfers are two rows, one per leg, as in every destination.
 
 ## Formula safety
