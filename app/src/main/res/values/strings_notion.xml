@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notion_field_token">Integration token</string>
+    <string name="notion_hint_token">Create an internal integration at notion.so/my-integrations, then share the database with it (the database menu, Connections). Stored on this phone only.</string>
+    <string name="notion_field_database">Database</string>
+    <string name="notion_hint_database">The databases the integration can see. Save, then Test connection to load the property lists.</string>
+    <string name="notion_field_title">Title property (merchant)</string>
+    <string name="notion_hint_title">A title property. Each page is named after the merchant.</string>
+    <string name="notion_field_amount">Amount property</string>
+    <string name="notion_hint_amount">A number property. Expenses are saved as negative numbers, and income as positive.</string>
+    <string name="notion_field_date">Date property</string>
+    <string name="notion_hint_date">A date property. The day of the transaction, in this phone\'s time zone.</string>
+    <string name="notion_field_reference">Reference property</string>
+    <string name="notion_hint_reference">A text property that stores the app\'s transaction id. It is required: a retry finds the page by this id instead of creating a second one.</string>
+    <string name="notion_field_category">Category property</string>
+    <string name="notion_hint_category">A select, status or text property. The options of a select or status property are the categories. Leave empty to store no category.</string>
+    <string name="notion_field_account">Account property</string>
+    <string name="notion_hint_account">A select, status or text property for the account, with the same rules as the category property. Leave empty to store no account.</string>
+    <string name="notion_field_accounts">Accounts</string>
+    <string name="notion_field_categories">Categories</string>
+    <string name="notion_hint_lists">Used as the choices when the account or category property is a text property, or is not set. Save, then Test connection.</string>
+</resources>
