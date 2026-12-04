@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webhook_field_url">Webhook address</string>
+    <string name="webhook_hint_url">Each transaction is sent here as a POST with a JSON body. Test connection checks the address only. Nothing is sent until a transaction is captured.</string>
+    <string name="webhook_field_secret">Signing secret (optional)</string>
+    <string name="webhook_hint_secret">When set, each request has an X-Signature header: sha256= followed by the HMAC-SHA256 of the body.</string>
+    <string name="webhook_field_accounts">Accounts</string>
+    <string name="webhook_field_categories">Categories</string>
+    <string name="webhook_hint_lists">Names you add here are sent as accountId and categoryId. Test connection to refresh the choices in the app.</string>
+</resources>
