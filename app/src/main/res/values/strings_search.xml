@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_close">Close search</string>
+    <string name="rules_search_hint">Search rules</string>
+    <string name="rules_search_empty">No rules match “%1$s”</string>
+    <string name="rules_search_empty_body">Search looks at the pattern, app, category, account and type.</string>
+    <plurals name="rules_count">
+        <item quantity="one">%d rule</item>
+        <item quantity="other">%d rules</item>
+    </plurals>
+    <string name="apps_show_installed_plain">Show installed apps</string>
+</resources>

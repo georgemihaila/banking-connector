@@ -71,3 +71,17 @@ private fun SectionTitlePreview() {
         }
     }
 }
+
+@Preview(name = "Light", showBackground = true)
+@Preview(name = "Dark", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun FloatingSearchPreview() {
+    MoneymatterConnectorTheme(dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                FloatingSearch(query = "", onQueryChange = {}, expanded = false, onExpandedChange = {})
+                FloatingSearch(query = "grocer", onQueryChange = {}, expanded = true, onExpandedChange = {})
+            }
+        }
+    }
+}
