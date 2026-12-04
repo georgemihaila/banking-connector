@@ -55,9 +55,11 @@ import com.example.moneymatterconnector.data.NotifStatus
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxState
 import com.example.moneymatterconnector.data.repository.ServerStatus
+import com.example.moneymatterconnector.destination.DestinationType
 import com.example.moneymatterconnector.ui.PermissionsCard
 import com.example.moneymatterconnector.ui.appDetailsIntent
 import com.example.moneymatterconnector.ui.components.AmountText
+import com.example.moneymatterconnector.ui.components.DestinationIcon
 import com.example.moneymatterconnector.ui.components.CategoryPickerSheet
 import com.example.moneymatterconnector.ui.components.DayHeader
 import com.example.moneymatterconnector.ui.components.EmptyState
@@ -211,6 +213,7 @@ fun HomeContent(
                     now = now,
                     server = state.server,
                     destinationName = state.destinationName,
+                    destinationType = state.destinationType,
                 )
             }
             item {
@@ -266,6 +269,7 @@ private fun ListenerStatusRow(
     now: Long,
     server: ServerStatus,
     destinationName: String,
+    destinationType: DestinationType,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -276,6 +280,8 @@ private fun ListenerStatusRow(
             tone = if (listening) Tone.SUCCESS else Tone.ERROR,
         )
         Spacer(Modifier.width(8.dp))
+        DestinationIcon(destinationType, size = 24.dp)
+        Spacer(Modifier.width(6.dp))
         ServerPill(server, destinationName)
         Spacer(Modifier.weight(1f))
         Text(
