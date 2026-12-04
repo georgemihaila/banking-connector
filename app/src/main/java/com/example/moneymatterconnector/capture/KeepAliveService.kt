@@ -28,7 +28,7 @@ class KeepAliveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_home)
-            .setContentTitle("MoneyMatter Connector")
+            .setContentTitle("Banking connector")
             .setContentText("Listening for expense notifications")
             .setOngoing(true)
             .setSilent(true)

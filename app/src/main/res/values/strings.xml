@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Moneymatter.Connector</string>
+    <string name="app_name">Banking connector</string>
     <string name="action_allow">Allow</string>
     <string name="action_allow_battery">Allow unrestricted battery</string>
     <string name="action_allow_location">Allow location</string>
