@@ -5,26 +5,30 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
-import com.example.moneymatterconnector.net.Account
-import com.example.moneymatterconnector.net.Category
+import com.example.moneymatterconnector.destination.Catalog
+import com.example.moneymatterconnector.destination.DestinationJson
+import com.example.moneymatterconnector.destination.DestinationKeys
+import com.example.moneymatterconnector.destination.DestinationSettings
+import com.example.moneymatterconnector.destination.DestinationType
+import com.example.moneymatterconnector.destination.LegacyMigration
 import com.example.moneymatterconnector.net.ClaudePrompts
-import com.example.moneymatterconnector.net.LenientJson
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
 enum class ReviewMode { AUTO_TRUSTED, ALWAYS_REVIEW, ALWAYS_AUTO }
 
 /**
- * All settings live in encrypted shared preferences: server credentials, the Claude key
- * and the cached lists from MoneyMatter.
+ * All settings live in encrypted shared preferences: the Claude key, the app's own options, and per destination
+ * (see [DestinationSettings]) the saved credentials, cached catalog, default account and memo.
  */
-class Settings(context: Context) {
+class Settings(context: Context) : DestinationSettings {
     private val prefs: SharedPreferences = EncryptedSharedPreferences.create(
         context,
         "connector_settings",
@@ -39,6 +43,10 @@ class Settings(context: Context) {
      */
     val changes: Flow<Unit> = preferenceChanges { key -> key != KEY_LAST_CAPTURED }
 
+    init {
+        migrateLegacyMoneyMatterSettings()
+    }
+
     /** Emits once for every save of the capture time. */
     val lastCapturedChanges: Flow<Unit> = preferenceChanges { key -> key == KEY_LAST_CAPTURED }
 
@@ -48,9 +56,14 @@ class Settings(context: Context) {
         awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }.conflate()
 
-    var serverUrl: String by string(KEY_SERVER) { it.trim().trimEnd('/') }
-    var email: String by string(KEY_EMAIL) { it.trim() }
-    var password: String by string(KEY_PASSWORD)
+    override var activeDestination: DestinationType by enumPref(DestinationKeys.ACTIVE, DestinationType.MONEYMATTER)
+
+    override val activeDestinationChanges: Flow<DestinationType> =
+        preferenceChanges { key -> key == DestinationKeys.ACTIVE }
+            .map { activeDestination }
+            .onStart { emit(activeDestination) }
+            .distinctUntilChanged()
+
     var claudeKey: String by string(KEY_CLAUDE_KEY) { it.trim() }
     var claudeModel: String by string(KEY_CLAUDE_MODEL, DEFAULT_MODEL) { it.trim() }
 
@@ -60,7 +73,6 @@ class Settings(context: Context) {
     /** The instructions for writing the regex. Defaults to [ClaudePrompts.REGEX]. */
     var claudeRegexPrompt: String by string(KEY_CLAUDE_REGEX, ClaudePrompts.REGEX)
     var defaultCurrency: String by string(KEY_CURRENCY, "RON") { it.trim().uppercase() }
-    var defaultAccountId: String? by nullableString(KEY_DEFAULT_ACCOUNT)
     var reviewMode: ReviewMode by enumPref(KEY_REVIEW, ReviewMode.AUTO_TRUSTED)
     var dedupMinutes: Int by int(KEY_DEDUP, 5)
 
@@ -70,14 +82,60 @@ class Settings(context: Context) {
     /** Time (ms) the listener last connected to the system. */
     var lastConnectedAt: Long by long(KEY_LAST_CONNECTED)
 
-    /** Id of the "Auto-imported" tag on the MoneyMatter server. Cleared when the server settings are saved. */
-    var autoImportTagId: String? by nullableString(KEY_AUTO_TAG)
-
-    var categories: List<Category> by jsonList(KEY_CATEGORIES, Category.serializer())
-    var accounts: List<Account> by jsonList(KEY_ACCOUNTS, Account.serializer())
-
     val hasClaude: Boolean get() = claudeKey.isNotBlank()
-    val hasServer: Boolean get() = serverUrl.isNotBlank() && email.isNotBlank() && password.isNotBlank()
+
+    override fun config(type: DestinationType): Map<String, String> =
+        DestinationJson.decodeMap(prefs.getString(DestinationKeys.config(type), null))
+
+    override fun saveConfig(type: DestinationType, values: Map<String, String>) {
+        prefs.edit {
+            putString(DestinationKeys.config(type), DestinationJson.encodeMap(values))
+            // Facts the destination remembered belonged to the old values, so they are forgotten.
+            remove(DestinationKeys.memo(type))
+        }
+    }
+
+    override fun catalog(type: DestinationType): Catalog = Catalog(
+        accounts = DestinationJson.decodeAccounts(prefs.getString(DestinationKeys.accounts(type), null)),
+        categories = DestinationJson.decodeCategories(prefs.getString(DestinationKeys.categories(type), null)),
+    )
+
+    override fun saveCatalog(type: DestinationType, catalog: Catalog) {
+        prefs.edit {
+            putString(DestinationKeys.accounts(type), DestinationJson.encodeAccounts(catalog.accounts))
+            putString(DestinationKeys.categories(type), DestinationJson.encodeCategories(catalog.categories))
+        }
+    }
+
+    override fun defaultAccountId(type: DestinationType): String? =
+        prefs.getString(DestinationKeys.defaultAccount(type), null)
+
+    override fun setDefaultAccountId(type: DestinationType, accountId: String?) {
+        prefs.edit { putString(DestinationKeys.defaultAccount(type), accountId) }
+    }
+
+    override fun memoValue(type: DestinationType, key: String): String? =
+        DestinationJson.decodeMap(prefs.getString(DestinationKeys.memo(type), null))[key]
+
+    override fun setMemoValue(type: DestinationType, key: String, value: String?) {
+        val memo = DestinationJson.decodeMap(prefs.getString(DestinationKeys.memo(type), null)).toMutableMap()
+        if (value == null) memo.remove(key) else memo[key] = value
+        prefs.edit { putString(DestinationKeys.memo(type), DestinationJson.encodeMap(memo)) }
+    }
+
+    /**
+     * Moves the MoneyMatter settings saved before destinations existed into the MoneyMatter destination's keys.
+     * Runs once: the marker key is written afterwards, so a second run does nothing.
+     */
+    private fun migrateLegacyMoneyMatterSettings() {
+        if (prefs.contains(LegacyMigration.MARKER_KEY)) return
+        val legacy = LegacyMigration.LEGACY_KEYS.mapNotNull { key -> prefs.getString(key, null)?.let { key to it } }.toMap()
+        val changes = LegacyMigration.plan(legacy)
+        prefs.edit {
+            changes.forEach { (key, value) -> if (value == null) remove(key) else putString(key, value) }
+            putString(LegacyMigration.MARKER_KEY, "1")
+        }
+    }
 
     private fun <T> pref(read: () -> T, write: (T) -> Unit): ReadWriteProperty<Any?, T> =
         object : ReadWriteProperty<Any?, T> {
@@ -89,11 +147,6 @@ class Settings(context: Context) {
     private fun string(key: String, default: String = "", normalize: (String) -> String = { it }) = pref(
         read = { prefs.getString(key, default).orEmpty() },
         write = { value -> prefs.edit { putString(key, normalize(value)) } },
-    )
-
-    private fun nullableString(key: String) = pref<String?>(
-        read = { prefs.getString(key, null) },
-        write = { value -> prefs.edit { putString(key, value) } },
     )
 
     private fun int(key: String, default: Int) = pref(
@@ -112,34 +165,16 @@ class Settings(context: Context) {
         write = { value -> prefs.edit { putString(key, value.name) } },
     )
 
-    /** A list stored as one JSON string. */
-    private fun <T> jsonList(key: String, item: KSerializer<T>): ReadWriteProperty<Any?, List<T>> {
-        val listSerializer = ListSerializer(item)
-        return pref(
-            read = {
-                prefs.getString(key, null)?.let { LenientJson.decodeFromString(listSerializer, it) }.orEmpty()
-            },
-            write = { value -> prefs.edit { putString(key, LenientJson.encodeToString(listSerializer, value)) } },
-        )
-    }
-
     companion object {
         const val DEFAULT_MODEL = "claude-sonnet-5-5"
-        private const val KEY_SERVER = "server"
-        private const val KEY_EMAIL = "email"
-        private const val KEY_PASSWORD = "password"
         private const val KEY_CLAUDE_KEY = "claude_key"
         private const val KEY_CLAUDE_MODEL = "claude_model"
         private const val KEY_CLAUDE_SYSTEM = "claude_system_prompt"
         private const val KEY_CLAUDE_REGEX = "claude_regex_prompt"
         private const val KEY_CURRENCY = "currency"
-        private const val KEY_DEFAULT_ACCOUNT = "default_account"
         private const val KEY_REVIEW = "review_mode"
         private const val KEY_DEDUP = "dedup_minutes"
-        private const val KEY_CATEGORIES = "categories"
-        private const val KEY_ACCOUNTS = "accounts"
         private const val KEY_LAST_CAPTURED = "last_captured"
         private const val KEY_LAST_CONNECTED = "last_connected"
-        private const val KEY_AUTO_TAG = "auto_import_tag_id"
     }
 }

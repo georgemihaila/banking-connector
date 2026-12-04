@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import com.example.moneymatterconnector.data.MonitoredApp
 import com.example.moneymatterconnector.data.MonitoredAppDao
+import com.example.moneymatterconnector.data.saveApp
+import com.example.moneymatterconnector.destination.DestinationSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,9 +21,11 @@ data class InstalledApp(val packageName: String, val label: String)
 @Singleton
 class AppRepository @Inject constructor(
     private val apps: MonitoredAppDao,
+    private val settings: DestinationSettings,
     @param:ApplicationContext private val context: Context,
 ) {
-    val monitored: Flow<List<MonitoredApp>> = apps.all()
+    /** The monitored apps, with their accounts for the active destination. Follows switches between destinations. */
+    val monitored: Flow<List<MonitoredApp>> = settings.activeDestinationChanges.flatMapLatest { apps.all(it) }
 
     /** Apps with a launcher icon, sorted by name. */
     suspend fun installedApps(): List<InstalledApp> = withContext(Dispatchers.IO) {
@@ -41,17 +46,18 @@ class AppRepository @Inject constructor(
 
     /** The monitored name, else the installed name, else the fallback. */
     suspend fun appLabel(packageName: String): String =
-        apps.get(packageName)?.label ?: installedLabel(packageName)
+        apps.get(packageName, settings.activeDestination)?.label ?: installedLabel(packageName)
 
     suspend fun setEnabled(app: InstalledApp, enabled: Boolean) = upsert(app) { copy(enabled = enabled) }
 
-    /** Sets the MoneyMatter account for one app. Null means "use the default account in Settings". */
+    /** Sets the account for one app in the active destination. Null means "use the default account in Settings". */
     suspend fun setAccount(app: InstalledApp, accountId: String?) = upsert(app) { copy(accountId = accountId) }
 
     private suspend fun upsert(app: InstalledApp, change: MonitoredApp.() -> MonitoredApp) {
-        val current = apps.get(app.packageName)?.copy(label = app.label)
+        val destination = settings.activeDestination
+        val current = apps.get(app.packageName, destination)?.copy(label = app.label)
             ?: MonitoredApp(app.packageName, app.label, enabled = true)
-        apps.upsert(current.change())
+        apps.saveApp(current.change(), destination)
     }
 
     companion object {

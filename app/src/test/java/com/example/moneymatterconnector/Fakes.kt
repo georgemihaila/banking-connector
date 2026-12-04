@@ -1,20 +1,24 @@
 package com.example.moneymatterconnector
 
 import com.example.moneymatterconnector.data.CapturedNotification
-import com.example.moneymatterconnector.data.MonitoredApp
-import com.example.moneymatterconnector.data.MonitoredAppDao
 import com.example.moneymatterconnector.data.NotifStatus
 import com.example.moneymatterconnector.data.NotificationDao
 import com.example.moneymatterconnector.data.OutboxDao
 import com.example.moneymatterconnector.data.OutboxItem
 import com.example.moneymatterconnector.data.ParseRule
+import com.example.moneymatterconnector.data.ParseRuleRecord
 import com.example.moneymatterconnector.data.RuleDao
+import com.example.moneymatterconnector.data.RuleTarget
 import com.example.moneymatterconnector.data.TransactionDao
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxState
+import com.example.moneymatterconnector.destination.Catalog
+import com.example.moneymatterconnector.destination.DestinationSettings
+import com.example.moneymatterconnector.destination.DestinationType
 import com.example.moneymatterconnector.pipeline.NotificationHandler
 import com.example.moneymatterconnector.work.SendScheduler
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 
@@ -41,14 +45,24 @@ class FakeTransactionDao : TransactionDao {
         rows[id]?.let { rows[id] = it.copy(categoryId = categoryId) }
     }
 
-    override suspend fun similar(amountMinor: Long, currency: String, from: Long, to: Long): List<TransactionRecord> =
+    override suspend fun similar(
+        amountMinor: Long,
+        currency: String,
+        from: Long,
+        to: Long,
+        destination: DestinationType,
+    ): List<TransactionRecord> =
         rows.values.filter {
             it.amountMinor == amountMinor && it.currency == currency && it.state != TxState.REJECTED &&
-                it.occurredAt in from..to
+                it.destination == destination && it.occurredAt in from..to
         }
 
     override suspend fun setState(id: Long, state: TxState, sentAt: Long?) {
         rows[id]?.let { rows[id] = it.copy(state = state, sentAt = sentAt) }
+    }
+
+    override suspend fun markSent(id: Long, sentAt: Long, remoteId: String?) {
+        rows[id]?.let { rows[id] = it.copy(state = TxState.SENT, sentAt = sentAt, remoteId = remoteId) }
     }
 
     override suspend fun setMerchant(id: Long, merchant: String) {
@@ -60,44 +74,75 @@ class FakeTransactionDao : TransactionDao {
     }
 }
 
+/** Rules as two maps, like the two tables: the rule rows, and the picks per destination. */
 class FakeRuleDao : RuleDao {
-    val rules = linkedMapOf<Long, ParseRule>()
+    val records = linkedMapOf<Long, ParseRuleRecord>()
+    val targets = linkedMapOf<Pair<Long, DestinationType>, RuleTarget>()
     val trusted = mutableSetOf<Long>()
+    private var nextId = 1L
 
-    override suspend fun insert(rule: ParseRule): Long {
-        val id = (rules.keys.maxOrNull() ?: 0L) + 1
-        rules[id] = rule.copy(id = id)
+    override suspend fun insertRecord(rule: ParseRuleRecord): Long {
+        val id = nextId++
+        records[id] = rule.copy(id = id)
         return id
     }
 
-    override suspend fun get(id: Long): ParseRule? = rules[id]
-    override suspend fun enabledFor(pkg: String): List<ParseRule> = rules.values.filter { it.packageName == pkg && it.enabled }
-    override fun all(): Flow<List<ParseRule>> = flowOf(rules.values.toList())
+    override suspend fun updateRecord(rule: ParseRuleRecord) {
+        records[rule.id] = rule
+    }
+
+    override suspend fun upsertTarget(target: RuleTarget) {
+        targets[target.ruleId to target.destination] = target
+    }
+
+    /** The rule joined with its picks for [destination], as the real query does. */
+    private fun joined(record: ParseRuleRecord, destination: DestinationType): ParseRule {
+        val target = targets[record.id to destination]
+        return ParseRule(
+            id = record.id,
+            packageName = record.packageName,
+            pattern = record.pattern,
+            type = record.type,
+            categoryId = target?.categoryId,
+            source = record.source,
+            trusted = record.trusted,
+            enabled = record.enabled,
+            hitCount = record.hitCount,
+            createdAt = record.createdAt,
+            accountId = target?.accountId,
+            transferAccountId = target?.transferAccountId,
+        )
+    }
+
+    override suspend fun get(id: Long, destination: DestinationType): ParseRule? =
+        records[id]?.let { joined(it, destination) }
+
+    override suspend fun enabledFor(pkg: String, destination: DestinationType): List<ParseRule> =
+        records.values.filter { it.packageName == pkg && it.enabled }.map { joined(it, destination) }
+
+    override fun all(destination: DestinationType): Flow<List<ParseRule>> =
+        flowOf(records.values.map { joined(it, destination) })
 
     override suspend fun trust(id: Long) {
         trusted += id
     }
 
     override suspend fun setEnabled(id: Long, enabled: Boolean) {
-        rules[id]?.let { rules[id] = it.copy(enabled = enabled) }
+        records[id]?.let { records[id] = it.copy(enabled = enabled) }
     }
 
     override suspend fun hit(id: Long) {}
 
-    override suspend fun update(rule: ParseRule) {
-        rules[rule.id] = rule
-    }
-
-    override suspend fun delete(id: Long) {
-        rules.remove(id)
-    }
-
     override suspend fun setEnabledIn(ids: List<Long>, enabled: Boolean) {
-        ids.forEach { id -> rules[id]?.let { rules[id] = it.copy(enabled = enabled) } }
+        ids.forEach { id -> records[id]?.let { records[id] = it.copy(enabled = enabled) } }
     }
 
-    override suspend fun deleteIn(ids: List<Long>) {
-        ids.forEach { rules.remove(it) }
+    override suspend fun deleteRecords(ids: List<Long>) {
+        ids.forEach { records.remove(it) }
+    }
+
+    override suspend fun deleteTargets(ids: List<Long>) {
+        targets.keys.removeAll { it.first in ids }
     }
 }
 
@@ -130,13 +175,6 @@ class UnusedNotificationDao : NotificationDao {
     override suspend fun setLocation(id: Long, latitude: Double, longitude: Double) = error("not used")
 }
 
-class UnusedMonitoredAppDao : MonitoredAppDao {
-    override suspend fun upsert(app: MonitoredApp) = error("not used")
-    override suspend fun get(pkg: String): MonitoredApp? = null
-    override fun all(): Flow<List<MonitoredApp>> = emptyFlow()
-    override suspend fun delete(pkg: String) = error("not used")
-}
-
 class CountingSendScheduler : SendScheduler {
     var requests = 0
     override fun requestSend() {
@@ -146,4 +184,46 @@ class CountingSendScheduler : SendScheduler {
 
 object NoopNotificationHandler : NotificationHandler {
     override suspend fun process(notificationId: Long) {}
+}
+
+/** Settings kept in memory, with the same rules as the real ones: each destination has its own values. */
+class FakeDestinationSettings : DestinationSettings {
+    private val active = MutableStateFlow(DestinationType.MONEYMATTER)
+    private val configs = mutableMapOf<DestinationType, Map<String, String>>()
+    private val catalogs = mutableMapOf<DestinationType, Catalog>()
+    private val defaults = mutableMapOf<DestinationType, String?>()
+    private val memos = mutableMapOf<Pair<DestinationType, String>, String>()
+
+    override var activeDestination: DestinationType
+        get() = active.value
+        set(value) {
+            active.value = value
+        }
+
+    override val activeDestinationChanges: Flow<DestinationType> get() = active
+
+    override fun config(type: DestinationType): Map<String, String> = configs[type].orEmpty()
+
+    override fun saveConfig(type: DestinationType, values: Map<String, String>) {
+        configs[type] = values
+        memos.keys.removeAll { it.first == type }
+    }
+
+    override fun catalog(type: DestinationType): Catalog = catalogs[type] ?: Catalog.EMPTY
+
+    override fun saveCatalog(type: DestinationType, catalog: Catalog) {
+        catalogs[type] = catalog
+    }
+
+    override fun defaultAccountId(type: DestinationType): String? = defaults[type]
+
+    override fun setDefaultAccountId(type: DestinationType, accountId: String?) {
+        defaults[type] = accountId
+    }
+
+    override fun memoValue(type: DestinationType, key: String): String? = memos[type to key]
+
+    override fun setMemoValue(type: DestinationType, key: String, value: String?) {
+        if (value == null) memos.remove(type to key) else memos[type to key] = value
+    }
 }

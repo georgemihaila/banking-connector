@@ -45,7 +45,7 @@ object Outcomes {
                     "Not recorded",
                     "${describe(transaction)} was rejected.",
                 )
-                // Queued or already sent to MoneyMatter.
+                // Queued or already sent to the destination.
                 else -> Outcome(
                     OutcomeKind.CREATED,
                     "Transaction recorded",
@@ -62,10 +62,12 @@ object Outcomes {
     /** A failure before any result was stored, such as an unexpected error. */
     fun failed(text: String): Outcome = Outcome(OutcomeKind.FAILED, "Could not record", text)
 
-    /** The transaction is saved but could not be sent to MoneyMatter yet. It is retried in the background. */
-    fun sendFailed(transaction: TransactionRecord, reason: String): Outcome = Outcome(
+    /**
+     * The transaction is saved but could not be sent to [destinationName] yet. It is retried in the background.
+     */
+    fun sendFailed(transaction: TransactionRecord, destinationName: String, reason: String): Outcome = Outcome(
         OutcomeKind.FAILED,
-        "Not sent to MoneyMatter",
+        "Not sent to $destinationName",
         "${describe(transaction)}. $reason Will retry.",
     )
 

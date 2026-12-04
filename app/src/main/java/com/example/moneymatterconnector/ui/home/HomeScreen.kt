@@ -210,6 +210,7 @@ fun HomeContent(
                     lastConnectedAt = state.lastConnectedAt,
                     now = now,
                     server = state.server,
+                    destinationName = state.destinationName,
                 )
             }
             item {
@@ -259,7 +260,13 @@ fun HomeContent(
 }
 
 @Composable
-private fun ListenerStatusRow(listening: Boolean, lastConnectedAt: Long, now: Long, server: ServerStatus) {
+private fun ListenerStatusRow(
+    listening: Boolean,
+    lastConnectedAt: Long,
+    now: Long,
+    server: ServerStatus,
+    destinationName: String,
+) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -269,7 +276,7 @@ private fun ListenerStatusRow(listening: Boolean, lastConnectedAt: Long, now: Lo
             tone = if (listening) Tone.SUCCESS else Tone.ERROR,
         )
         Spacer(Modifier.width(8.dp))
-        ServerPill(server)
+        ServerPill(server, destinationName)
         Spacer(Modifier.weight(1f))
         Text(
             text = stringResource(
@@ -282,15 +289,15 @@ private fun ListenerStatusRow(listening: Boolean, lastConnectedAt: Long, now: Lo
     }
 }
 
-/** Green when MoneyMatter answers and the sign-in works, red when it cannot be reached or refuses. */
+/** Green when the active destination answers and the sign-in works, red when it cannot be reached or refuses. */
 @Composable
-private fun ServerPill(server: ServerStatus) {
+private fun ServerPill(server: ServerStatus, destinationName: String) {
     val (label, tone) = when (server) {
-        ServerStatus.Unknown -> stringResource(R.string.home_server_checking) to Tone.NEUTRAL
-        ServerStatus.NotSetUp -> stringResource(R.string.home_server_not_set_up) to Tone.NEUTRAL
-        ServerStatus.Connected -> stringResource(R.string.home_server_connected) to Tone.SUCCESS
-        is ServerStatus.Unreachable -> stringResource(R.string.home_server_unreachable) to Tone.ERROR
-        is ServerStatus.Rejected -> stringResource(R.string.home_server_rejected) to Tone.ERROR
+        ServerStatus.Unknown -> stringResource(R.string.home_server_checking, destinationName) to Tone.NEUTRAL
+        ServerStatus.NotSetUp -> stringResource(R.string.home_server_not_set_up, destinationName) to Tone.NEUTRAL
+        ServerStatus.Connected -> stringResource(R.string.home_server_connected, destinationName) to Tone.SUCCESS
+        is ServerStatus.Unreachable -> stringResource(R.string.home_server_unreachable, destinationName) to Tone.ERROR
+        is ServerStatus.Rejected -> stringResource(R.string.home_server_rejected, destinationName) to Tone.ERROR
     }
     StatusPill(label = label, tone = tone)
 }
@@ -428,7 +435,7 @@ private fun NotificationSheet(
                 )
                 if (tx.state == TxState.SENT) {
                     Text(
-                        stringResource(R.string.notif_sent_in_moneymatter),
+                        stringResource(R.string.notif_sent_change_in_app),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

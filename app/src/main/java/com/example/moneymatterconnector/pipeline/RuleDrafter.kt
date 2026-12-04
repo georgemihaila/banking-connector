@@ -2,6 +2,8 @@ package com.example.moneymatterconnector.pipeline
 
 import com.example.moneymatterconnector.data.AppDatabase
 import com.example.moneymatterconnector.data.ParseRule
+import com.example.moneymatterconnector.data.insertRule
+import com.example.moneymatterconnector.destination.DestinationSettings
 import com.example.moneymatterconnector.data.Settings
 import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.domain.RuleEngine
@@ -43,6 +45,7 @@ data class RuleRequest(
 class RuleDrafter @Inject constructor(
     private val db: AppDatabase,
     private val settings: Settings,
+    private val destinations: DestinationSettings,
     private val classifierFactory: ClaudeClassifierFactory,
 ) {
 
@@ -52,7 +55,7 @@ class RuleDrafter @Inject constructor(
             RulePreview(packageName, null, TxType.IGNORE, categoryId, accountId, "", false, message)
 
         if (!settings.hasClaude) return failed("Add an Anthropic key in Settings first.")
-        val categories = settings.categories
+        val categories = destinations.catalog(destinations.activeDestination).categories
         // With a category chosen, the regex must name the merchant, so Claude is told to do that for this rule.
         val hints = listOf(instructions, if (categoryId != null) ClaudePrompts.MERCHANT_IN_REGEX else "")
             .filter { it.isNotBlank() }
@@ -102,7 +105,7 @@ class RuleDrafter @Inject constructor(
         val pattern = requireNotNull(p.pattern) { "There is no regex to save" }
         require(p.matchesExample) { "The rule does not match its example" }
         require(p.type != TxType.TRANSFER || p.transferAccountId != null) { "A transfer needs a destination account" }
-        return db.rules().insert(
+        return db.rules().insertRule(
             ParseRule.ai(
                 packageName = p.packageName,
                 pattern = pattern,
@@ -111,7 +114,8 @@ class RuleDrafter @Inject constructor(
                 trusted = true,
                 accountId = p.accountId,
                 transferAccountId = p.transferAccountId,
-            )
+            ),
+            destinations.activeDestination,
         )
     }
 

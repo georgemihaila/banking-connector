@@ -2,6 +2,8 @@ package com.example.moneymatterconnector.di
 
 import com.example.moneymatterconnector.pipeline.NotificationHandler
 import com.example.moneymatterconnector.pipeline.NotificationProcessor
+import com.example.moneymatterconnector.pipeline.OutcomeNotifier
+import com.example.moneymatterconnector.pipeline.SendFailureNotices
 import com.example.moneymatterconnector.work.SendScheduler
 import com.example.moneymatterconnector.work.WorkManagerSendScheduler
 import dagger.Binds
@@ -18,4 +20,7 @@ abstract class BindingsModule {
 
     @Binds
     abstract fun bindSendScheduler(impl: WorkManagerSendScheduler): SendScheduler
+
+    @Binds
+    abstract fun bindSendFailureNotices(impl: OutcomeNotifier): SendFailureNotices
 }

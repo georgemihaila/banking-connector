@@ -61,9 +61,9 @@
     <string name="inbox_intro">Expenses Claude found for the first time. Swipe right to approve, left to reject.</string>
     <string name="inbox_queue_empty_body">Approved transactions are sent from here. Nothing is waiting right now.</string>
     <string name="inbox_queue_empty_title">Nothing waiting to send</string>
-    <string name="inbox_queue_hint">Waiting to reach MoneyMatter. Items that failed show why.</string>
+    <string name="inbox_queue_hint">Waiting to reach your budget app. Items that failed show why.</string>
     <string name="inbox_rejected">Rejected</string>
-    <string name="inbox_sent_empty_body">Transactions appear here once they reach MoneyMatter.</string>
+    <string name="inbox_sent_empty_body">Transactions appear here once they reach your budget app.</string>
     <string name="inbox_sent_empty_title">Nothing sent yet</string>
     <string name="inbox_tab_queue">Queue (%1$d)</string>
     <string name="inbox_tab_review">To review (%1$d)</string>
@@ -75,7 +75,9 @@
     <string name="not_set">Not set</string>
     <string name="notif_category">Category: %1$s</string>
     <string name="notif_no_title">(no title)</string>
-    <string name="notif_sent_in_moneymatter">Sent. Change it in MoneyMatter.</string>
+    <string name="notif_queued_for">Queued for %1$s</string>
+    <string name="notif_waiting_for_review">Waiting for your review</string>
+    <string name="notif_sent_change_in_app">Sent. Change it in your budget app.</string>
     <string name="perm_battery_title">Battery unrestricted</string>
     <string name="perm_battery_why">Stops Android from putting the listener to sleep.</string>
     <string name="perm_listener_title">Notification access</string>
@@ -134,11 +136,24 @@
     <string name="rules_empty_title">No rules yet</string>
     <string name="rules_intro">Regular expressions that read notifications. Claude writes them for new formats; you can switch them off or delete them.</string>
     <string name="rules_new">New rule</string>
-    <string name="home_server_checking">Checking MoneyMatter</string>
-    <string name="home_server_not_set_up">MoneyMatter not set up</string>
-    <string name="home_server_connected">MoneyMatter connected</string>
-    <string name="home_server_unreachable">MoneyMatter unreachable</string>
-    <string name="home_server_rejected">MoneyMatter sign-in failed</string>
+    <string name="home_server_checking">Checking %1$s</string>
+    <string name="home_server_not_set_up">%1$s not set up</string>
+    <string name="home_server_connected">%1$s connected</string>
+    <string name="home_server_unreachable">%1$s unreachable</string>
+    <string name="home_server_rejected">%1$s sign-in failed</string>
+
+    <string name="destination_name_moneymatter">MoneyMatter</string>
+    <string name="destination_name_ynab">YNAB</string>
+    <string name="destination_name_actual">Actual Budget</string>
+    <string name="destination_name_firefly">Firefly III</string>
+    <string name="destination_name_lunch_money">Lunch Money</string>
+    <string name="destination_name_google_sheets">Google Sheets</string>
+    <string name="destination_name_notion">Notion</string>
+    <string name="destination_name_csv">CSV file</string>
+    <string name="destination_name_webhook">Webhook</string>
+
+    <string name="outbox_destination_not_set_up">%1$s is not set up. Set it up again to send this.</string>
+    <string name="outbox_no_account">No account is chosen for %1$s.</string>
     <plurals name="rules_selected">
         <item quantity="one">%d selected</item>
         <item quantity="other">%d selected</item>
@@ -200,7 +215,7 @@
     <string name="settings_testing">Testing…</string>
     <string name="simulate_app">App</string>
     <string name="simulate_error">Error</string>
-    <string name="simulate_intro">Type a notification and it goes through the same steps as a captured one: rules or Claude read it, then it is reviewed or sent to MoneyMatter. This creates real records.</string>
+    <string name="simulate_intro">Type a notification and it goes through the same steps as a captured one: rules or Claude read it, then it is reviewed or sent to your budget app. This creates real records.</string>
     <string name="simulate_no_app">Turn on an app in the Apps tab first.</string>
     <string name="simulate_result">Result</string>
     <string name="simulate_run">Run flow</string>

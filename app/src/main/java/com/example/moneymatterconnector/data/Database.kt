@@ -1,5 +1,6 @@
 package com.example.moneymatterconnector.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -12,6 +13,7 @@ import androidx.room.Update
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.moneymatterconnector.destination.DestinationType
 import kotlinx.coroutines.flow.Flow
 
 /** TRANSFER rules create two linked transactions: an expense from the source and an income into the destination. */
@@ -37,17 +39,70 @@ data class CapturedNotification(
     val longitude: Double? = null,
 )
 
+/** A monitored app, as stored. Its account depends on the destination, so that lives in [AppTarget]. */
 @Entity(tableName = "monitored_app")
-data class MonitoredApp(
+data class MonitoredAppRecord(
     @PrimaryKey val packageName: String,
     val label: String,
     val enabled: Boolean,
-    val accountId: String? = null,
 )
 
+/** The account one app posts to, for one destination. No row, or a null account, means "use the default account". */
+@Entity(tableName = "app_target", primaryKeys = ["packageName", "destination"])
+data class AppTarget(
+    val packageName: String,
+    val destination: DestinationType,
+    val accountId: String?,
+)
+
+/**
+ * A monitored app as the app uses it: the stored fields, plus its account for the active destination.
+ * Read with a join (see [MonitoredAppDao]); not stored as a table itself.
+ */
+data class MonitoredApp(
+    val packageName: String,
+    val label: String,
+    val enabled: Boolean,
+    val accountId: String? = null,
+) {
+    fun toRecord() = MonitoredAppRecord(packageName, label, enabled)
+}
+
 @Entity(tableName = "parse_rule", indices = [Index("packageName")])
-data class ParseRule(
+data class ParseRuleRecord(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val packageName: String,
+    /** Java regex with named groups: amount (required), currency, merchant, card, date (optional). */
+    val pattern: String,
+    val type: TxType,
+    val source: RuleSource,
+    /** Trusted rules send automatically; untrusted (new AI) rules wait for review. */
+    val trusted: Boolean,
+    val enabled: Boolean = true,
+    val hitCount: Int = 0,
+    val createdAt: Long,
+)
+
+/**
+ * The account, category and transfer destination of one rule for one destination. Each destination keeps its own
+ * picks, so switching destinations keeps both sets.
+ */
+@Entity(tableName = "rule_target", primaryKeys = ["ruleId", "destination"])
+data class RuleTarget(
+    val ruleId: Long,
+    val destination: DestinationType,
+    val accountId: String?,
+    val categoryId: String?,
+    /** Destination account for TRANSFER rules. */
+    val transferAccountId: String?,
+)
+
+/**
+ * A parse rule as the app uses it: the stored fields, plus its picks for the active destination.
+ * Read with a join (see [RuleDao]); not stored as a table itself. Write it back with [toRecord] and a [RuleTarget].
+ */
+data class ParseRule(
+    val id: Long = 0,
     val packageName: String,
     /** Java regex with named groups: amount (required), currency, merchant, card, date (optional). */
     val pattern: String,
@@ -64,6 +119,26 @@ data class ParseRule(
     /** Destination account for TRANSFER rules. */
     val transferAccountId: String? = null,
 ) {
+    fun toRecord() = ParseRuleRecord(
+        id = id,
+        packageName = packageName,
+        pattern = pattern,
+        type = type,
+        source = source,
+        trusted = trusted,
+        enabled = enabled,
+        hitCount = hitCount,
+        createdAt = createdAt,
+    )
+
+    fun toTarget(destination: DestinationType) = RuleTarget(
+        ruleId = id,
+        destination = destination,
+        accountId = accountId,
+        categoryId = categoryId,
+        transferAccountId = transferAccountId,
+    )
+
     companion object {
         /** A rule written by Claude or saved from an example. [trusted] rules send without review. */
         fun ai(
@@ -106,6 +181,11 @@ data class TransactionRecord(
     val sentAt: Long? = null,
     /** For the two legs of a transfer: the id of the other leg. */
     val pairId: Long? = null,
+    /** The destination this transaction was queued for. It is sent there, even after the active destination changes. */
+    @ColumnInfo(defaultValue = "'MONEYMATTER'")
+    val destination: DestinationType = DestinationType.MONEYMATTER,
+    /** The id the destination gave the transaction when it was sent. */
+    val remoteId: String? = null,
 )
 
 /** Send queue. A row exists while a transaction is waiting to be sent to MoneyMatter. */
@@ -135,19 +215,30 @@ interface NotificationDao {
     suspend fun setLocation(id: Long, latitude: Double, longitude: Double)
 }
 
+/** Joins a rule with its picks for one destination. Append a WHERE or ORDER BY clause. */
+private const val RULE_SELECT = "SELECT p.id, p.packageName, p.pattern, p.type, p.source, p.trusted, p.enabled, " +
+    "p.hitCount, p.createdAt, t.categoryId, t.accountId, t.transferAccountId " +
+    "FROM parse_rule p LEFT JOIN rule_target t ON t.ruleId = p.id AND t.destination = :destination"
+
 @Dao
 interface RuleDao {
     @Insert
-    suspend fun insert(rule: ParseRule): Long
+    suspend fun insertRecord(rule: ParseRuleRecord): Long
 
-    @Query("SELECT * FROM parse_rule WHERE id = :id")
-    suspend fun get(id: Long): ParseRule?
+    @Update
+    suspend fun updateRecord(rule: ParseRuleRecord)
 
-    @Query("SELECT * FROM parse_rule WHERE packageName = :pkg AND enabled = 1 ORDER BY id")
-    suspend fun enabledFor(pkg: String): List<ParseRule>
+    @Upsert
+    suspend fun upsertTarget(target: RuleTarget)
 
-    @Query("SELECT * FROM parse_rule ORDER BY packageName, id")
-    fun all(): Flow<List<ParseRule>>
+    @Query(RULE_SELECT + " WHERE p.id = :id")
+    suspend fun get(id: Long, destination: DestinationType): ParseRule?
+
+    @Query(RULE_SELECT + " WHERE p.packageName = :pkg AND p.enabled = 1 ORDER BY p.id")
+    suspend fun enabledFor(pkg: String, destination: DestinationType): List<ParseRule>
+
+    @Query(RULE_SELECT + " ORDER BY p.packageName, p.id")
+    fun all(destination: DestinationType): Flow<List<ParseRule>>
 
     @Query("UPDATE parse_rule SET trusted = 1 WHERE id = :id")
     suspend fun trust(id: Long)
@@ -158,32 +249,72 @@ interface RuleDao {
     @Query("UPDATE parse_rule SET hitCount = hitCount + 1 WHERE id = :id")
     suspend fun hit(id: Long)
 
-    @Update
-    suspend fun update(rule: ParseRule)
-
-    @Query("DELETE FROM parse_rule WHERE id = :id")
-    suspend fun delete(id: Long)
-
     @Query("UPDATE parse_rule SET enabled = :enabled WHERE id IN (:ids)")
     suspend fun setEnabledIn(ids: List<Long>, enabled: Boolean)
 
+    /** Removes the stored rules only. Use [deleteRules] to remove their picks too. */
     @Query("DELETE FROM parse_rule WHERE id IN (:ids)")
-    suspend fun deleteIn(ids: List<Long>)
+    suspend fun deleteRecords(ids: List<Long>)
+
+    @Query("DELETE FROM rule_target WHERE ruleId IN (:ids)")
+    suspend fun deleteTargets(ids: List<Long>)
+}
+
+/** Deletes rules together with their picks for every destination. */
+suspend fun RuleDao.deleteRules(ids: List<Long>) {
+    if (ids.isEmpty()) return
+    deleteTargets(ids)
+    deleteRecords(ids)
+}
+
+/** Stores a new rule and its picks for [destination]. Returns the new rule id. */
+suspend fun RuleDao.insertRule(rule: ParseRule, destination: DestinationType): Long {
+    val id = insertRecord(rule.toRecord())
+    upsertTarget(rule.copy(id = id).toTarget(destination))
+    return id
+}
+
+/** Saves an edited rule and its picks for [destination]. */
+suspend fun RuleDao.saveRule(rule: ParseRule, destination: DestinationType) {
+    updateRecord(rule.toRecord())
+    upsertTarget(rule.toTarget(destination))
 }
 
 @Dao
 interface MonitoredAppDao {
     @Upsert
-    suspend fun upsert(app: MonitoredApp)
+    suspend fun upsertRecord(app: MonitoredAppRecord)
 
-    @Query("SELECT * FROM monitored_app WHERE packageName = :pkg")
-    suspend fun get(pkg: String): MonitoredApp?
+    @Upsert
+    suspend fun upsertTarget(target: AppTarget)
 
-    @Query("SELECT * FROM monitored_app ORDER BY label")
-    fun all(): Flow<List<MonitoredApp>>
+    @Query(APP_SELECT + " WHERE a.packageName = :pkg")
+    suspend fun get(pkg: String, destination: DestinationType): MonitoredApp?
+
+    @Query(APP_SELECT + " ORDER BY a.label")
+    fun all(destination: DestinationType): Flow<List<MonitoredApp>>
+
+    @Query("DELETE FROM app_target WHERE packageName = :pkg")
+    suspend fun deleteTargets(pkg: String)
 
     @Query("DELETE FROM monitored_app WHERE packageName = :pkg")
-    suspend fun delete(pkg: String)
+    suspend fun deleteRecord(pkg: String)
+}
+
+/** Joins a monitored app with its account for one destination. Append a WHERE or ORDER BY clause. */
+private const val APP_SELECT = "SELECT a.packageName, a.label, a.enabled, t.accountId " +
+    "FROM monitored_app a LEFT JOIN app_target t ON t.packageName = a.packageName AND t.destination = :destination"
+
+/** Removes an app from monitoring, with its account picks. */
+suspend fun MonitoredAppDao.deleteApp(pkg: String) {
+    deleteTargets(pkg)
+    deleteRecord(pkg)
+}
+
+/** Stores an app's fields and its account for [destination]. */
+suspend fun MonitoredAppDao.saveApp(app: MonitoredApp, destination: DestinationType) {
+    upsertRecord(app.toRecord())
+    upsertTarget(AppTarget(app.packageName, destination, app.accountId))
 }
 
 @Dao
@@ -207,15 +338,27 @@ interface TransactionDao {
     @Query("UPDATE transaction_record SET categoryId = :categoryId WHERE id = :id")
     suspend fun setCategory(id: Long, categoryId: String?)
 
-    /** Non-rejected transactions with the same amount and currency in a time window (for duplicate detection). */
+    /**
+     * Non-rejected transactions for [destination] with the same amount and currency in a time window
+     * (for duplicate detection).
+     */
     @Query(
         "SELECT * FROM transaction_record WHERE amountMinor = :amountMinor AND currency = :currency " +
-            "AND state != 'REJECTED' AND occurredAt BETWEEN :from AND :to"
+            "AND state != 'REJECTED' AND destination = :destination AND occurredAt BETWEEN :from AND :to"
     )
-    suspend fun similar(amountMinor: Long, currency: String, from: Long, to: Long): List<TransactionRecord>
+    suspend fun similar(
+        amountMinor: Long,
+        currency: String,
+        from: Long,
+        to: Long,
+        destination: DestinationType,
+    ): List<TransactionRecord>
 
     @Query("UPDATE transaction_record SET state = :state, sentAt = :sentAt WHERE id = :id")
     suspend fun setState(id: Long, state: TxState, sentAt: Long?)
+
+    @Query("UPDATE transaction_record SET state = 'SENT', sentAt = :sentAt, remoteId = :remoteId WHERE id = :id")
+    suspend fun markSent(id: Long, sentAt: Long, remoteId: String?)
 
     @Query("UPDATE transaction_record SET merchant = :merchant WHERE id = :id")
     suspend fun setMerchant(id: Long, merchant: String)
@@ -248,12 +391,14 @@ interface OutboxDao {
 @Database(
     entities = [
         CapturedNotification::class,
-        MonitoredApp::class,
-        ParseRule::class,
+        MonitoredAppRecord::class,
+        AppTarget::class,
+        ParseRuleRecord::class,
+        RuleTarget::class,
         TransactionRecord::class,
         OutboxItem::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -287,3 +432,53 @@ val MIGRATION_3_4 = migration(
     "ALTER TABLE captured_notification ADD COLUMN latitude REAL",
     "ALTER TABLE captured_notification ADD COLUMN longitude REAL",
 )
+
+/**
+ * Destinations: each destination keeps its own account and category picks for rules and apps, and each queued
+ * transaction records the destination it was queued for. Existing picks become the MoneyMatter destination's.
+ * The old columns are removed by rebuilding the table, not with DROP COLUMN, so older Android versions still work.
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `rule_target` (`ruleId` INTEGER NOT NULL, `destination` TEXT NOT NULL, " +
+                "`accountId` TEXT, `categoryId` TEXT, `transferAccountId` TEXT, PRIMARY KEY(`ruleId`, `destination`))"
+        )
+        db.execSQL(
+            "INSERT INTO rule_target (ruleId, destination, accountId, categoryId, transferAccountId) " +
+                "SELECT id, 'MONEYMATTER', accountId, categoryId, transferAccountId FROM parse_rule"
+        )
+        db.execSQL(
+            "CREATE TABLE `parse_rule_new` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`packageName` TEXT NOT NULL, `pattern` TEXT NOT NULL, `type` TEXT NOT NULL, " +
+                "`source` TEXT NOT NULL, `trusted` INTEGER NOT NULL, `enabled` INTEGER NOT NULL, " +
+                "`hitCount` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "INSERT INTO parse_rule_new (id, packageName, pattern, type, source, trusted, enabled, hitCount, createdAt) " +
+                "SELECT id, packageName, pattern, type, source, trusted, enabled, hitCount, createdAt FROM parse_rule"
+        )
+        db.execSQL("DROP TABLE parse_rule")
+        db.execSQL("ALTER TABLE parse_rule_new RENAME TO parse_rule")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_parse_rule_packageName` ON `parse_rule` (`packageName`)")
+
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `app_target` (`packageName` TEXT NOT NULL, `destination` TEXT NOT NULL, " +
+                "`accountId` TEXT, PRIMARY KEY(`packageName`, `destination`))"
+        )
+        db.execSQL(
+            "INSERT INTO app_target (packageName, destination, accountId) " +
+                "SELECT packageName, 'MONEYMATTER', accountId FROM monitored_app"
+        )
+        db.execSQL(
+            "CREATE TABLE `monitored_app_new` (`packageName` TEXT NOT NULL, `label` TEXT NOT NULL, " +
+                "`enabled` INTEGER NOT NULL, PRIMARY KEY(`packageName`))"
+        )
+        db.execSQL("INSERT INTO monitored_app_new (packageName, label, enabled) SELECT packageName, label, enabled FROM monitored_app")
+        db.execSQL("DROP TABLE monitored_app")
+        db.execSQL("ALTER TABLE monitored_app_new RENAME TO monitored_app")
+
+        db.execSQL("ALTER TABLE transaction_record ADD COLUMN destination TEXT NOT NULL DEFAULT 'MONEYMATTER'")
+        db.execSQL("ALTER TABLE transaction_record ADD COLUMN remoteId TEXT")
+    }
+}

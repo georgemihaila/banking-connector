@@ -3,9 +3,11 @@ package com.example.moneymatterconnector.pipeline
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.AppDatabase
 import com.example.moneymatterconnector.data.TxState
 import com.example.moneymatterconnector.data.repository.TransactionRepository
+import com.example.moneymatterconnector.destination.DestinationText
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +26,7 @@ class OutcomeActionReceiver : BroadcastReceiver() {
     @Inject lateinit var db: AppDatabase
     @Inject lateinit var transactions: TransactionRepository
     @Inject lateinit var notifier: OutcomeNotifier
+    @Inject lateinit var text: DestinationText
 
     override fun onReceive(context: Context, intent: Intent) {
         val approve = intent.action == ACTION_APPROVE
@@ -44,7 +47,8 @@ class OutcomeActionReceiver : BroadcastReceiver() {
                 val description = Outcomes.describe(tx)
                 if (approve) {
                     transactions.approve(tx)
-                    notifier.show(OutcomeNotifier.TAG_PROCESSED, slotId, Outcome(OutcomeKind.CREATED, "Approved", "$description. Queued for MoneyMatter."))
+                    val queued = text.format(R.string.notif_queued_for, text.nameOf(tx.destination))
+                    notifier.show(OutcomeNotifier.TAG_PROCESSED, slotId, Outcome(OutcomeKind.CREATED, "Approved", "$description. $queued."))
                 } else {
                     transactions.reject(tx)
                     notifier.show(OutcomeNotifier.TAG_PROCESSED, slotId, Outcome(OutcomeKind.SKIPPED, "Rejected", "$description."))

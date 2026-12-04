@@ -1,64 +1,79 @@
 package com.example.moneymatterconnector.pipeline
 
-import com.example.moneymatterconnector.data.AppDatabase
-import com.example.moneymatterconnector.data.Settings
+import com.example.moneymatterconnector.R
+import com.example.moneymatterconnector.data.NotificationDao
+import com.example.moneymatterconnector.data.OutboxDao
+import com.example.moneymatterconnector.data.TransactionDao
+import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxState
+import com.example.moneymatterconnector.destination.DestinationRegistry
+import com.example.moneymatterconnector.destination.DestinationText
+import com.example.moneymatterconnector.destination.GeoPoint
+import com.example.moneymatterconnector.destination.OutgoingTransaction
 import com.example.moneymatterconnector.domain.RuleEngine
-import com.example.moneymatterconnector.net.MoneyMatterClientFactory
 import javax.inject.Inject
 import kotlin.math.min
 
 /**
- * Sends queued transactions to MoneyMatter. Failed sends stay in the outbox with an exponential
- * backoff (30 s doubling up to 1 h), so nothing is lost while the server is unreachable.
+ * Sends queued transactions, each to the destination it was queued for. Failed sends stay in the outbox with an
+ * exponential backoff (30 s doubling up to 1 h), so nothing is lost while the service is unreachable. A
+ * transaction whose destination is no longer set up stays queued, with the reason, until it is set up again.
  */
 class OutboxSender @Inject constructor(
-    private val db: AppDatabase,
-    private val settings: Settings,
-    private val moneyMatterFactory: MoneyMatterClientFactory,
-    private val notifier: OutcomeNotifier,
+    private val outbox: OutboxDao,
+    private val transactions: TransactionDao,
+    private val notifications: NotificationDao,
+    private val registry: DestinationRegistry,
+    private val text: DestinationText,
+    private val notices: SendFailureNotices,
 ) {
-    private companion object {
-        /** MoneyMatter refuses longer notes. */
-        const val MAX_NOTE_LENGTH = 1000
-    }
 
     /** Returns the number of transactions sent in this pass. */
     suspend fun sendDue(): Int {
         var sent = 0
         val now = System.currentTimeMillis()
-        for (item in db.outbox().due(now)) {
-            val tx = db.transactions().get(item.transactionId)
+        for (item in outbox.due(now)) {
+            val tx = transactions.get(item.transactionId)
             if (tx == null || tx.state != TxState.QUEUED) {
-                db.outbox().delete(item.transactionId)
+                outbox.delete(item.transactionId)
                 continue
             }
+            val name = text.nameOf(tx.destination)
             try {
-                if (!settings.hasServer) error("MoneyMatter server is not configured")
-                val accountId = tx.accountId ?: error("No MoneyMatter account is chosen for this app")
-                val client = moneyMatterFactory.create()
-                val tagId = settings.autoImportTagId
-                    ?: client.ensureAutoImportTag().also { settings.autoImportTagId = it }
-                // The note is the original notification text; the location is where the phone was when it arrived.
-                val source = tx.notificationId?.let { db.notifications().get(it) }
-                val note = source
-                    ?.let { RuleEngine.notificationText(it.title, it.text, separator = "\n") }
-                    ?.take(MAX_NOTE_LENGTH)
-                    ?.takeIf { it.isNotBlank() }
-                val location = source?.let { s ->
-                    s.latitude?.let { lat -> s.longitude?.let { lon -> lat to lon } }
+                val destination = registry.forType(tx.destination)
+                    ?: error(text.format(R.string.outbox_destination_not_set_up, name))
+                if (destination.capabilities.requiresAccount && tx.accountId == null) {
+                    error(text.format(R.string.outbox_no_account, name))
                 }
-                client.createTransaction(tx, accountId, tx.categoryId, tagId, note, location)
-                db.transactions().setState(tx.id, TxState.SENT, System.currentTimeMillis())
-                db.outbox().delete(item.transactionId)
+                // The note is the original notification text; the location is where the phone was when it arrived.
+                val source = tx.notificationId?.let { notifications.get(it) }
+                val remoteId = destination.send(
+                    OutgoingTransaction(
+                        id = tx.id,
+                        type = tx.type,
+                        amountMinor = tx.amountMinor,
+                        currency = tx.currency,
+                        merchant = tx.merchant,
+                        cardLast4 = tx.cardLast4,
+                        occurredAt = tx.occurredAt,
+                        accountId = tx.accountId,
+                        categoryId = tx.categoryId,
+                        note = source?.let { RuleEngine.notificationText(it.title, it.text, separator = "\n") },
+                        location = source?.let { s ->
+                            s.latitude?.let { lat -> s.longitude?.let { lon -> GeoPoint(lat, lon) } }
+                        },
+                    )
+                )
+                transactions.markSent(tx.id, System.currentTimeMillis(), remoteId)
+                outbox.delete(item.transactionId)
                 // Clears the "not sent, will retry" message from an earlier failed attempt.
-                if (item.attempts > 0) notifier.cancel(OutcomeNotifier.TAG_SEND, tx.id)
+                if (item.attempts > 0) notices.clearSendFailed(tx.id)
                 sent++
             } catch (e: Exception) {
                 val attempts = item.attempts + 1
                 val delayMs = min(30_000L shl min(attempts, 7), 3_600_000L)
                 val reason = e.message?.take(160) ?: e.javaClass.simpleName
-                db.outbox().upsert(
+                outbox.upsert(
                     item.copy(
                         attempts = attempts,
                         lastError = e.message?.take(300) ?: e.javaClass.simpleName,
@@ -66,16 +81,15 @@ class OutboxSender @Inject constructor(
                     )
                 )
                 // Only the first failure is announced; later retries would just repeat it.
-                if (item.attempts == 0) {
-                    notifier.show(
-                        OutcomeNotifier.TAG_SEND,
-                        tx.id,
-                        Outcomes.sendFailed(tx, reason),
-                        openNotificationId = tx.notificationId,
-                    )
-                }
+                if (item.attempts == 0) notices.showSendFailed(tx, name, reason)
             }
         }
         return sent
     }
+}
+
+/** Tells the user when a send fails, and clears that message once the send works. */
+interface SendFailureNotices {
+    fun showSendFailed(tx: TransactionRecord, destinationName: String, reason: String)
+    fun clearSendFailed(txId: Long)
 }
