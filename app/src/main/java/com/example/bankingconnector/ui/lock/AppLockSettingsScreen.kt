@@ -267,7 +267,7 @@ private fun GraceDialog(
 @Preview(name = "Dark", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun AppLockSettingsPreview() {
-    BankingConnectorTheme(dynamicColor = false) {
+    BankingConnectorTheme() {
         AppLockSettingsContent(
             state = AppLockState(
                 mode = AppLockMode.BIOMETRIC_OR_PIN,

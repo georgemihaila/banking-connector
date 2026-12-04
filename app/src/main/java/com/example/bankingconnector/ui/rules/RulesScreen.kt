@@ -2,6 +2,9 @@ package com.example.bankingconnector.ui.rules
 
 import androidx.activity.compose.BackHandler
 import com.example.bankingconnector.ui.components.CardListItem
+import com.example.bankingconnector.ui.components.GroupPosition
+import com.example.bankingconnector.ui.components.groupedItems
+import com.example.bankingconnector.ui.components.groupGap
 import com.example.bankingconnector.ui.components.emptyStateItem
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -223,13 +226,13 @@ fun RulesContent(
         LazyColumn(
             state = listState,
             contentPadding = listContentPadding(padding, extraBottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
                 Text(
                     stringResource(R.string.rules_intro),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
             emptyStateItem(show = rules.isEmpty(), icon = Icons.AutoMirrored.Filled.Rule, title = R.string.rules_empty_title, body = R.string.rules_empty_body)
@@ -258,9 +261,10 @@ fun RulesContent(
                     )
                 }
                 if (open) {
-                    items(group.rules, key = { it.id }) { rule ->
+                    groupedItems(group.rules, key = { it.id }) { rule, position ->
                         RuleRow(
                             rule = rule,
+                            position = position,
                             appLabel = group.label,
                             selecting = selecting,
                             checked = rule.id in selected,
@@ -271,7 +275,7 @@ fun RulesContent(
                                 selection = if (rule.id in selected) selected - rule.id else selected + rule.id
                             },
                             onDelete = { pendingDelete = rule },
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem().groupGap(position),
                         )
                     }
                 }
@@ -355,6 +359,7 @@ private fun AppGroupHeader(
 private fun RuleRow(
     rule: ParseRule,
     appLabel: String,
+    position: GroupPosition,
     selecting: Boolean,
     checked: Boolean,
     onToggle: (Boolean) -> Unit,
@@ -367,6 +372,7 @@ private fun RuleRow(
     var menuOpen by remember { mutableStateOf(false) }
     CardListItem(
         modifier = modifier,
+        position = position,
         // While selecting, a tap picks the rule instead of opening it, and a long press does nothing more.
         onClick = if (selecting) onSelect else onOpen,
         onLongClick = if (selecting) null else onLongPress,
@@ -387,31 +393,26 @@ private fun RuleRow(
         },
         supporting = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    rule.pattern,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    StatusPill(
-                        label = stringResource(if (rule.trusted) R.string.rule_trusted else R.string.rule_needs_approval),
-                        tone = if (rule.trusted) Tone.SUCCESS else Tone.WARNING,
-                    )
-                    StatusPill(
-                        label = stringResource(
-                            if (rule.source == RuleSource.AI) R.string.rule_source_claude else R.string.rule_source_you,
-                        ),
-                    )
+                // The regex sits in a small monospace chip, so it reads as code.
+                Surface(shape = MaterialTheme.shapes.extraSmall, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Text(
-                        stringResource(R.string.rule_matched, rule.hitCount),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        rule.pattern,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
+                // The match count and status share one subtitle line.
+                Text(
+                    listOf(
+                        stringResource(R.string.rule_matched, rule.hitCount),
+                        stringResource(if (rule.trusted) R.string.rule_trusted else R.string.rule_needs_approval),
+                        stringResource(if (rule.source == RuleSource.AI) R.string.rule_source_claude else R.string.rule_source_you),
+                    ).joinToString("  ·  "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         trailing = {

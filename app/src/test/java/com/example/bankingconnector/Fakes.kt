@@ -46,9 +46,15 @@ class FakeTransactionDao : TransactionDao {
 
     override fun byState(state: TxState): Flow<List<TransactionRecord>> = flowOf(rows.values.filter { it.state == state })
 
-    override fun sent(): Flow<List<TransactionRecord>> = flowOf(rows.values.filter { it.state == TxState.SENT })
+    override fun sent(limit: Int): Flow<List<TransactionRecord>> =
+        flowOf(rows.values.filter { it.state == TxState.SENT }.take(limit))
 
-    override fun all(): Flow<List<TransactionRecord>> = flowOf(rows.values.toList())
+    override fun sentCount(): Flow<Int> = flowOf(rows.values.count { it.state == TxState.SENT })
+
+    override suspend fun sentNewerThan(id: Long): Int = 0
+
+    override fun byIds(ids: List<Long>): Flow<List<TransactionRecord>> =
+        flowOf(rows.values.filter { it.id in ids })
 
     override suspend fun setCategory(id: Long, categoryId: String?) {
         rows[id]?.let { rows[id] = it.copy(categoryId = categoryId) }
@@ -187,7 +193,8 @@ class UnusedNotificationDao : NotificationDao {
     override suspend fun deleteRecords(ids: List<Long>) = error("not used")
     override suspend fun insert(n: CapturedNotification): Long = error("not used")
     override suspend fun get(id: Long): CapturedNotification? = null
-    override fun recent(): Flow<List<CapturedNotification>> = emptyFlow()
+    override fun recent(limit: Int): Flow<List<CapturedNotification>> = emptyFlow()
+    override suspend fun newerThan(id: Long): Int = 0
     override suspend fun setResult(id: Long, status: NotifStatus, note: String?, ruleId: Long?, txId: Long?) = error("not used")
     override suspend fun setLocation(id: Long, latitude: Double, longitude: Double) = error("not used")
 }

@@ -270,7 +270,7 @@ private val previewState = SetupUiState(
 @Preview(name = "Destination Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun SetupDestinationPreview() {
-    BankingConnectorTheme(dynamicColor = false) {
+    BankingConnectorTheme() {
         SetupWizardContent(
             state = previewState,
             biometricAvailable = true,
@@ -288,7 +288,7 @@ private fun SetupDestinationPreview() {
 @Preview(name = "Welcome Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun SetupWelcomePreview() {
-    BankingConnectorTheme(dynamicColor = false) {
+    BankingConnectorTheme() {
         SetupWizardContent(
             state = SetupUiState(),
             biometricAvailable = true,
@@ -306,7 +306,7 @@ private fun SetupWelcomePreview() {
 @Preview(name = "Permissions Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun SetupPermissionsPreview() {
-    BankingConnectorTheme(dynamicColor = false) {
+    BankingConnectorTheme() {
         SetupWizardContent(
             state = previewState.copy(step = SetupStep.PERMISSIONS),
             biometricAvailable = true,

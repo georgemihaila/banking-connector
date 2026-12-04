@@ -3,8 +3,8 @@ package com.example.bankingconnector.ui.outbox
 /** Where a focused transaction is: the tab that holds it, and the row to scroll to in that tab's list. */
 data class OutboxFocus(val tab: Int, val row: Int)
 
-/** Rows before the first transaction in each list: the explanation at the top of Review, and the hint above Queue. */
-private const val REVIEW_FIRST_ROW = 1
+/** Rows before the first transaction in each list: the hint above Queue. Review starts with its transactions. */
+private const val REVIEW_FIRST_ROW = 0
 private const val QUEUE_FIRST_ROW = 1
 
 /**

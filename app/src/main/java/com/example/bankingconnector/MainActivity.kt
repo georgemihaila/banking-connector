@@ -26,6 +26,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.navigation.NavBackStackEntry
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -97,6 +105,8 @@ class MainActivity : FragmentActivity() {
     private val openRequest = mutableStateOf<OpenRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The launch screen is shown until the first frame; it must be installed before the activity's own setup.
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // After a restore the earlier tap was already handled, so it is not taken again.
@@ -108,7 +118,9 @@ class MainActivity : FragmentActivity() {
         KeepAliveService.start(this)
         SendWork.schedulePeriodic(this)
         setContent {
-            BankingConnectorTheme {
+            val main: MainViewModel = hiltViewModel()
+            val wallpaperColors by main.wallpaperColors.collectAsStateWithLifecycle()
+            BankingConnectorTheme(wallpaperColors = wallpaperColors) {
                 AppLockGate {
                     BankingConnectorApp(
                         openRequest = openRequest.value,
@@ -202,24 +214,57 @@ private fun BankingConnectorNavigation(
                 NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
             },
         ) {
-            NavHost(navController = nav, startDestination = if (startAtSetup) SetupRoute() else HomeRoute()) {
-                composable<HomeRoute> { entry ->
+            NavHost(
+                navController = nav,
+                startDestination = if (startAtSetup) SetupRoute() else HomeRoute(),
+                // Sub-pages slide in and out like a shared axis; a back gesture follows the same motion.
+                enterTransition = { pageEnter() },
+                exitTransition = { pageExit() },
+                popEnterTransition = { popPageEnter() },
+                popExitTransition = { popPageExit() },
+            ) {
+                composable<HomeRoute>(
+                    enterTransition = { tabEnter() },
+                    exitTransition = { tabExit() },
+                    popEnterTransition = { tabEnter() },
+                    popExitTransition = { tabExit() },
+                ) { entry ->
                     HomeScreen(
                         onOpenOutbox = { nav.openTopLevel(TopLevelDestination.OUTBOX) },
                         focusNotificationId = entry.toRoute<HomeRoute>().notificationId,
                     )
                 }
-                composable<OutboxRoute> { entry ->
+                composable<OutboxRoute>(
+                    enterTransition = { tabEnter() },
+                    exitTransition = { tabExit() },
+                    popEnterTransition = { tabEnter() },
+                    popExitTransition = { tabExit() },
+                ) { entry ->
                     OutboxScreen(focusTransactionId = entry.toRoute<OutboxRoute>().transactionId)
                 }
-                composable<AppsRoute> { AppsScreen() }
-                composable<RulesRoute> {
+                composable<AppsRoute>(
+                    enterTransition = { tabEnter() },
+                    exitTransition = { tabExit() },
+                    popEnterTransition = { tabEnter() },
+                    popExitTransition = { tabExit() },
+                ) { AppsScreen() }
+                composable<RulesRoute>(
+                    enterTransition = { tabEnter() },
+                    exitTransition = { tabExit() },
+                    popEnterTransition = { tabEnter() },
+                    popExitTransition = { tabExit() },
+                ) {
                     RulesScreen(
                         onNewRule = { nav.navigate(RuleEditorRoute()) },
                         onEditRule = { id -> nav.navigate(RuleEditorRoute(ruleId = id)) },
                     )
                 }
-                composable<SettingsRoute> {
+                composable<SettingsRoute>(
+                    enterTransition = { tabEnter() },
+                    exitTransition = { tabExit() },
+                    popEnterTransition = { tabEnter() },
+                    popExitTransition = { tabExit() },
+                ) {
                     SettingsScreen(
                         onOpenDestinations = { nav.navigate(DestinationsRoute) },
                         onOpenClaude = { nav.navigate(SettingsClaudeRoute) },
@@ -294,6 +339,23 @@ private fun BankingConnectorNavigation(
         }
     }
 }
+
+// Tabs cross-fade, since they are peers. Sub-pages slide from the end edge, the way a shared-axis move does.
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabEnter(): EnterTransition = fadeIn(tween(220))
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabExit(): ExitTransition = fadeOut(tween(160))
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.pageEnter(): EnterTransition =
+    slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(320)) + fadeIn(tween(320))
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.pageExit(): ExitTransition =
+    slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(320)) + fadeOut(tween(320))
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.popPageEnter(): EnterTransition =
+    slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(320)) + fadeIn(tween(320))
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.popPageExit(): ExitTransition =
+    slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(320)) + fadeOut(tween(320))
 
 /** The five tabs, in bottom-bar order. */
 enum class TopLevelDestination(

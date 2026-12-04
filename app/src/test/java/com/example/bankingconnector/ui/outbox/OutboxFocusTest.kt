@@ -11,8 +11,8 @@ class OutboxFocusTest {
     private val sentDays = listOf(listOf(30L, 31L), listOf(40L))
 
     @Test
-    fun reviewItemFocusesReviewTabAfterExplanationRow() {
-        assertEquals(OutboxFocus(tab = 0, row = 2), outboxFocusFor(11L, review, queue, sentDays))
+    fun reviewItemFocusesReviewTabAtItsRow() {
+        assertEquals(OutboxFocus(tab = 0, row = 1), outboxFocusFor(11L, review, queue, sentDays))
     }
 
     @Test
@@ -29,7 +29,7 @@ class OutboxFocusTest {
 
     @Test
     fun reviewWinsOverQueueAndSentWhenIdsRepeat() {
-        assertEquals(OutboxFocus(tab = 0, row = 1), outboxFocusFor(10L, listOf(10L), listOf(10L), listOf(listOf(10L))))
+        assertEquals(OutboxFocus(tab = 0, row = 0), outboxFocusFor(10L, listOf(10L), listOf(10L), listOf(listOf(10L))))
     }
 
     @Test

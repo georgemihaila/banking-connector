@@ -75,15 +75,18 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerHighest = md_dark_surfaceContainerHighest,
 )
 
+/**
+ * The app's colours. The brand palette is used unless [wallpaperColors] is on, which takes the colours from the
+ * wallpaper on Android 12 and later (the "Use wallpaper colours" setting).
+ */
 @Composable
 fun BankingConnectorTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Wallpaper-based colors on Android 12+. Turn off to use the brand palette above.
-    dynamicColor: Boolean = true,
+    wallpaperColors: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        wallpaperColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }

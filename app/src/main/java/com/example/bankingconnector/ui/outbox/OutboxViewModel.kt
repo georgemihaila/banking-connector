@@ -7,29 +7,49 @@ import com.example.bankingconnector.data.ParseRule
 import com.example.bankingconnector.data.CapturedNotification
 import com.example.bankingconnector.data.TransactionRecord
 import com.example.bankingconnector.data.repository.DecisionQueue
+import com.example.bankingconnector.data.repository.Page
+import com.example.bankingconnector.data.repository.PAGE_SIZE
 import com.example.bankingconnector.data.repository.RuleRepository
 import com.example.bankingconnector.data.repository.SettingsRepository
 import com.example.bankingconnector.data.repository.TransactionRepository
+import com.example.bankingconnector.data.repository.limitToReach
 import com.example.bankingconnector.destination.Catalog
 import com.example.bankingconnector.net.Category
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import com.example.bankingconnector.data.repository.DeleteOutcome
 
+/** How many recent notifications are read to find the app icon of a pending transaction. */
+private const val ICON_SOURCE_LIMIT = 100
+
 /** What the Outbox shows: the three lists, their counts, and the names needed to label them. */
 data class OutboxUiState(
+    /** False until the first read of the stored transactions, so the lists can show placeholders meanwhile. */
+    val loaded: Boolean = false,
     /** Transactions waiting for review, without the ones swiped away and still inside their undo window. */
     val pending: List<TransactionRecord> = emptyList(),
     /** The app that produced each pending transaction, for its icon. */
     val appPackageByTx: Map<Long, String> = emptyMap(),
     val outbox: List<OutboxItem> = emptyList(),
     val queuedCount: Int = 0,
+    /** The sent transactions loaded so far, most recent first. The list grows a page at a time. */
     val sent: List<TransactionRecord> = emptyList(),
+    /** Whether more sent transactions are stored beyond [sent]. */
+    val sentHasMore: Boolean = false,
+    /** How many transactions were sent in all, for the tab's count. */
+    val sentTotal: Int = 0,
+    /** The transactions the Queue and the record sheets need: queued ones, sent ones loaded, and their transfer legs. */
     val transactionsById: Map<Long, TransactionRecord> = emptyMap(),
     val categories: List<Category> = emptyList(),
 )
@@ -50,10 +70,17 @@ class OutboxViewModel @Inject constructor(
     private val ruleRepo: RuleRepository,
 ) : ViewModel() {
 
+    /** How many sent transactions the Sent tab loads. It grows a page at a time as the user scrolls. */
+    private val sentLimit = MutableStateFlow(PAGE_SIZE)
+
+    private val sentPage: Flow<Page<TransactionRecord>> = sentLimit.flatMapLatest { limit ->
+        transactions.sent(limit).map { Page(it, hasMore = it.size >= limit) }
+    }
+
     private class Ledger(
         val pending: List<TransactionRecord>,
-        val all: List<TransactionRecord>,
-        val sent: List<TransactionRecord>,
+        val sent: Page<TransactionRecord>,
+        val sentTotal: Int,
         val outbox: List<OutboxItem>,
         val queued: Int,
     )
@@ -67,22 +94,31 @@ class OutboxViewModel @Inject constructor(
 
     private val ledger = combine(
         transactions.pending,
-        transactions.all,
-        transactions.sent,
+        sentPage,
+        transactions.sentCount,
         transactions.outboxItems,
         transactions.queueCount,
-    ) { pending, all, sent, outbox, queued -> Ledger(pending, all, sent, outbox, queued) }
+    ) { pending, sent, sentTotal, outbox, queued -> Ledger(pending, sent, sentTotal, outbox, queued) }
 
     private val lookups = combine(
-        transactions.recentNotifications,
+        // Only the icons of pending transactions need this, and they come from the latest notifications.
+        transactions.recentNotifications(ICON_SOURCE_LIMIT),
         ruleRepo.all,
         settings.state,
         decisions.hiddenIds,
     ) { recent, rules, s, hidden -> Lookups(recent, rules, s.categories, hidden) }
 
-    val uiState: StateFlow<OutboxUiState> = combine(ledger, lookups) { l, k ->
+    /** The transactions that the Queue and the record sheets read, found by id rather than read as a whole table. */
+    private val linked: Flow<Map<Long, TransactionRecord>> = combine(sentPage, transactions.outboxItems) { page, queued ->
+        page.items.map { it.id } + queued.map { it.transactionId }
+    }.distinctUntilChanged().flatMapLatest { ids ->
+        transactions.transactionsByIds(ids).map { txs -> txs.associateBy { it.id } }
+    }
+
+    val uiState: StateFlow<OutboxUiState> = combine(ledger, lookups, linked) { l, k, txById ->
         val visible = l.pending.filter { it.id !in k.hidden }
         OutboxUiState(
+            loaded = true,
             pending = visible,
             // The app icon comes from the notification that made the transaction, or from its rule.
             appPackageByTx = visible.mapNotNull { tx ->
@@ -92,11 +128,25 @@ class OutboxViewModel @Inject constructor(
             }.toMap(),
             outbox = l.outbox,
             queuedCount = l.queued,
-            sent = l.sent,
-            transactionsById = l.all.associateBy { it.id },
+            sent = l.sent.items,
+            sentHasMore = l.sent.hasMore,
+            sentTotal = l.sentTotal,
+            transactionsById = txById,
             categories = k.categories,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OutboxUiState())
+
+    /**
+     * Loads the next page of sent transactions. [shown] is how many the list shows now: a page is added only when the
+     * list has caught up with what was asked for, so repeated calls for one page do nothing extra.
+     */
+    fun loadMoreSent(shown: Int) = sentLimit.update { if (shown >= it) it + PAGE_SIZE else it }
+
+    /** Loads far enough back for the sent transaction with [txId] to be in the list, for one opened from a message. */
+    fun revealSent(txId: Long) = viewModelScope.launch {
+        val rank = transactions.sentRank(txId)
+        sentLimit.update { limitToReach(rank, it) }
+    }
 
     /** Changes a pending transaction's category, and the category of the rule that made it, if it has one. */
     fun onSetCategory(tx: TransactionRecord, categoryId: String?) = viewModelScope.launch {

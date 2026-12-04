@@ -8,5 +8,4 @@
         <item quantity="one">%d rule</item>
         <item quantity="other">%d rules</item>
     </plurals>
-    <string name="apps_show_installed_plain">Show installed apps</string>
 </resources>

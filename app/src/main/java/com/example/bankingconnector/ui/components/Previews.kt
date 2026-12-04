@@ -23,7 +23,7 @@ import com.example.bankingconnector.ui.theme.BankingConnectorTheme
 @Preview(name = "Dark", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun StatusPillPreview() {
-    BankingConnectorTheme(dynamicColor = false) {
+    BankingConnectorTheme() {
         Surface {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusPill("Transaction", tone = Tone.SUCCESS)
@@ -39,7 +39,7 @@ private fun StatusPillPreview() {
 @Preview(name = "Dark", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun AmountTextPreview() {
-    BankingConnectorTheme(dynamicColor = false) {
+    BankingConnectorTheme() {
         Surface {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AmountText(125_000, "RON", TxType.INCOME)
@@ -53,7 +53,7 @@ private fun AmountTextPreview() {
 @Preview(name = "Dark", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun EmptyStatePreview() {
-    BankingConnectorTheme(dynamicColor = false) {
+    BankingConnectorTheme() {
         Surface {
             EmptyState(
                 icon = Icons.Filled.DoneAll,
@@ -68,7 +68,7 @@ private fun EmptyStatePreview() {
 @Preview(name = "Dark", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun SectionTitlePreview() {
-    BankingConnectorTheme(dynamicColor = false) {
+    BankingConnectorTheme() {
         Surface(color = MaterialTheme.colorScheme.background) {
             SectionTitle("Monitored (3)")
         }
@@ -79,7 +79,7 @@ private fun SectionTitlePreview() {
 @Preview(name = "Dark", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun DestinationIconPreview() {
-    BankingConnectorTheme(dynamicColor = false) {
+    BankingConnectorTheme() {
         Surface {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DestinationType.entries.chunked(5).forEach { row ->
@@ -101,7 +101,7 @@ private fun DestinationIconPreview() {
 @Preview(name = "Dark", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun FloatingSearchPreview() {
-    BankingConnectorTheme(dynamicColor = false) {
+    BankingConnectorTheme() {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 FloatingSearch(query = "", onQueryChange = {}, expanded = false, onExpandedChange = {})

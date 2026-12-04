@@ -2,4 +2,11 @@
 <resources>
 
     <style name="Theme.BankingConnector" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- The launch screen: the logo on the app's background, then the app theme. -->
+    <style name="Theme.BankingConnector.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/app_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.BankingConnector</item>
+    </style>
 </resources>

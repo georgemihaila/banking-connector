@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,8 +21,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -97,7 +104,10 @@ fun AmountText(
 
 enum class Tone { NEUTRAL, PRIMARY, SUCCESS, WARNING, ERROR }
 
-/** A small tonal label, for statuses such as "Sent", "Needs approval" or "Trusted". */
+/**
+ * A small tonal label, for statuses such as "Sent", "Needs approval" or "Trusted". Each tone also has its own icon,
+ * so the status does not depend on the colour alone.
+ */
 @Composable
 fun StatusPill(label: String, modifier: Modifier = Modifier, tone: Tone = Tone.NEUTRAL) {
     val scheme = MaterialTheme.colorScheme
@@ -108,12 +118,21 @@ fun StatusPill(label: String, modifier: Modifier = Modifier, tone: Tone = Tone.N
         Tone.WARNING -> extendedColors.warningContainer to extendedColors.onWarningContainer
         Tone.ERROR -> scheme.errorContainer to scheme.onErrorContainer
     }
+    val icon = when (tone) {
+        Tone.NEUTRAL, Tone.PRIMARY -> Icons.Filled.Circle
+        Tone.SUCCESS -> Icons.Filled.CheckCircle
+        Tone.WARNING -> Icons.Filled.Schedule
+        Tone.ERROR -> Icons.Filled.ErrorOutline
+    }
     Surface(modifier = modifier, shape = CircleShape, color = container, contentColor = content) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-        )
+        Row(
+            modifier = Modifier.padding(start = 6.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(12.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(text = label, style = MaterialTheme.typography.labelSmall)
+        }
     }
 }
 
@@ -179,7 +198,21 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(48.dp))
+        // The icon sits in a tonal circle, so an empty page still has a clear focal point.
+        Box(
+            Modifier
+                .size(72.dp)
+                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(36.dp),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         body?.let {
             Text(
@@ -264,10 +297,6 @@ fun rememberResumeKey(): Int {
 }
 
 private const val DAY_MS = 86_400_000L
-
-/** Row colors for lists drawn as cards: a soft container instead of the plain surface. */
-@Composable
-fun rowColors() = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
 
 /** Money for a transaction; see the amount-and-type overload above. */
 @Composable

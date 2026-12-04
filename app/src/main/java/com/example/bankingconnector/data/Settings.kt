@@ -82,6 +82,9 @@ class Settings(context: Context) : DestinationSettings {
     var reviewMode: ReviewMode by enumPref(KEY_REVIEW, ReviewMode.AUTO_TRUSTED)
     var dedupMinutes: Int by int(KEY_DEDUP, 5)
 
+    /** Whether the colours come from the wallpaper (Android 12 and later). Off uses the app's own palette. */
+    var wallpaperColors: Boolean by bool(KEY_WALLPAPER_COLORS, false)
+
     /** Time (ms) of the last notification captured from a monitored app, for the Home status. */
     var lastCapturedAt: Long by long(KEY_LAST_CAPTURED)
 
@@ -283,6 +286,11 @@ class Settings(context: Context) : DestinationSettings {
         write = { value -> prefs.edit { putLong(key, value) } },
     )
 
+    private fun bool(key: String, default: Boolean) = pref(
+        read = { prefs.getBoolean(key, default) },
+        write = { value -> prefs.edit { putBoolean(key, value) } },
+    )
+
     /** An enum setting, stored by name. An unknown or missing name reads as [default]. */
     private inline fun <reified E : Enum<E>> enumPref(key: String, default: E) = pref(
         read = { enumValues<E>().firstOrNull { it.name == prefs.getString(key, "") } ?: default },
@@ -298,6 +306,7 @@ class Settings(context: Context) : DestinationSettings {
         private const val KEY_CURRENCY = "currency"
         private const val KEY_REVIEW = "review_mode"
         private const val KEY_DEDUP = "dedup_minutes"
+        private const val KEY_WALLPAPER_COLORS = "wallpaper_colors"
         private const val KEY_LAST_CAPTURED = "last_captured"
         private const val KEY_LAST_CONNECTED = "last_connected"
         private const val KEY_INSTALL_ID = "install_id"

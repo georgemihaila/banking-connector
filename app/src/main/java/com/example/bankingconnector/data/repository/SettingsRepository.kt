@@ -37,6 +37,8 @@ data class SettingsSnapshot(
     val defaultAccountId: String?,
     val reviewMode: ReviewMode,
     val dedupMinutes: Int,
+    /** Whether the colours come from the wallpaper instead of the app's palette. */
+    val wallpaperColors: Boolean,
     val lastConnectedAt: Long,
     val activeCatalog: Catalog,
 ) {
@@ -99,6 +101,10 @@ class SettingsRepository @Inject constructor(
         settings.dedupMinutes = minutes
     }
 
+    fun setWallpaperColors(enabled: Boolean) {
+        settings.wallpaperColors = enabled
+    }
+
     private fun read(): SettingsSnapshot {
         val active = settings.activeDestination
         return SettingsSnapshot(
@@ -113,6 +119,7 @@ class SettingsRepository @Inject constructor(
             defaultAccountId = settings.defaultAccountId(active),
             reviewMode = settings.reviewMode,
             dedupMinutes = settings.dedupMinutes,
+            wallpaperColors = settings.wallpaperColors,
             lastConnectedAt = settings.lastConnectedAt,
             activeCatalog = settings.catalog(active),
         )
