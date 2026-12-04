@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.bankingconnector.data.ReviewMode
 import com.example.bankingconnector.data.ThemeMode
+import com.example.bankingconnector.data.repository.CatalogRepository
 import com.example.bankingconnector.data.repository.DestinationStatusRepository
 import com.example.bankingconnector.data.repository.DeviceStatus
 import com.example.bankingconnector.data.repository.ServerStatus
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** The settings list: the saved values, and whether the system permissions it links to are on. */
@@ -70,6 +72,7 @@ class SettingsViewModel @Inject constructor(
     private val status: DeviceStatus,
     private val destinationStatus: DestinationStatusRepository,
     private val text: DestinationText,
+    private val catalog: CatalogRepository,
 ) : ViewModel() {
 
     private fun readDevice() = DeviceState(status.listenerEnabled(), status.batteryUnrestricted())
@@ -95,6 +98,16 @@ class SettingsViewModel @Inject constructor(
     fun setDefaultAccount(accountId: String?) = settings.setDefaultAccount(accountId)
     fun setReviewMode(mode: ReviewMode) = settings.setReviewMode(mode)
     fun setDefaultCurrency(currency: String) = settings.setDefaultCurrency(currency)
+    /**
+     * Re-reads the active destination's accounts, so an account archived since the last check is no longer offered.
+     * Does nothing when the destination is not set up; a failed read keeps the list that is there.
+     */
+    fun refreshAccounts() {
+        val s = settings.state.value
+        if (!s.activeConfigured) return
+        viewModelScope.launch { catalog.connect(s.activeDestination) }
+    }
+
     fun setDedupMinutes(minutes: Int) = settings.setDedupMinutes(minutes)
     fun setWallpaperColors(enabled: Boolean) = settings.setWallpaperColors(enabled)
     fun setThemeMode(mode: ThemeMode) = settings.setThemeMode(mode)

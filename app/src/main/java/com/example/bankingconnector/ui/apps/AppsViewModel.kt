@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.bankingconnector.data.MonitoredApp
 import com.example.bankingconnector.data.repository.AppRepository
+import com.example.bankingconnector.data.repository.CatalogRepository
 import com.example.bankingconnector.data.repository.InstalledApp
 import com.example.bankingconnector.data.repository.PresetImportResult
 import com.example.bankingconnector.data.repository.PresetImporter
@@ -39,6 +40,7 @@ class AppsViewModel @Inject constructor(
     private val apps: AppRepository,
     private val settings: SettingsRepository,
     private val presets: PresetImporter,
+    private val catalog: CatalogRepository,
 ) : ViewModel() {
 
     private val importOutcomes = Channel<PresetImportResult>(Channel.BUFFERED)
@@ -76,6 +78,16 @@ class AppsViewModel @Inject constructor(
                 installedLoading.value = false
             }
         }
+    }
+
+    /**
+     * Re-reads the active destination's accounts, so an account archived since the last check is no longer offered.
+     * Does nothing when the destination is not set up; a failed read keeps the list that is there.
+     */
+    fun refreshAccounts() {
+        val s = settings.state.value
+        if (!s.activeConfigured) return
+        viewModelScope.launch { catalog.connect(s.activeDestination) }
     }
 
     fun setEnabled(app: InstalledApp, enabled: Boolean) = viewModelScope.launch { apps.setEnabled(app, enabled) }

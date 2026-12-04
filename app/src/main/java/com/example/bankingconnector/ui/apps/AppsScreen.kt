@@ -91,6 +91,7 @@ fun AppsScreen(vm: AppsViewModel = hiltViewModel()) {
         onSetAccount = vm::setAccount,
         onLoadInstalled = vm::loadInstalled,
         onImportPreset = vm::importPreset,
+        onRefreshAccounts = vm::refreshAccounts,
     )
 }
 
@@ -107,6 +108,8 @@ fun AppsContent(
     onSetAccount: (InstalledApp, String?) -> Unit,
     onLoadInstalled: () -> Unit,
     onImportPreset: (BankPreset) -> Unit,
+    /** Re-reads the accounts before the account picker opens, so archived ones are not offered. */
+    onRefreshAccounts: () -> Unit = {},
 ) {
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
@@ -205,7 +208,10 @@ fun AppsContent(
                             showAccount = state.requiresAccount || accounts.isNotEmpty(),
                             hasAccounts = accounts.isNotEmpty(),
                             onToggle = { onSetEnabled(InstalledApp(m.packageName, m.label), false) },
-                            onOpenAccount = { accountFor = m },
+                            onOpenAccount = {
+                                onRefreshAccounts()
+                                accountFor = m
+                            },
                             preset = BankPresets.forPackage(m.packageName),
                             onImportPreset = { presetFor = it },
                             onLongClick = { detailFor = m.packageName },

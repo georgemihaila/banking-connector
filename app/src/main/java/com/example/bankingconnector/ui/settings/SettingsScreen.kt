@@ -121,6 +121,7 @@ fun SettingsScreen(
         onSetReviewMode = vm::setReviewMode,
         onSetCurrency = vm::setDefaultCurrency,
         onSetDedupMinutes = vm::setDedupMinutes,
+        onRefreshAccounts = vm::refreshAccounts,
         onSetWallpaperColors = vm::setWallpaperColors,
         onSetThemeMode = vm::setThemeMode,
         onOpenListenerSettings = { context.startActivity(vm.listenerSettingsIntent()) },
@@ -165,6 +166,8 @@ fun SettingsContent(
     onSetReviewMode: (ReviewMode) -> Unit,
     onSetCurrency: (String) -> Unit,
     onSetDedupMinutes: (Int) -> Unit,
+    /** Re-reads the accounts before the default-account picker opens, so archived ones are not offered. */
+    onRefreshAccounts: () -> Unit = {},
     onSetWallpaperColors: (Boolean) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
     onOpenListenerSettings: () -> Unit,
@@ -269,7 +272,10 @@ fun SettingsContent(
                         icon = Icons.Filled.AccountBalanceWallet,
                         supporting = if (state.accounts.isEmpty()) stringResource(R.string.settings_load_accounts_first) else null,
                         value = if (state.accounts.isEmpty()) null else defaultAccountName ?: notSet,
-                        onClick = if (state.accounts.isEmpty()) null else ({ dialog = SettingsDialog.DEFAULT_ACCOUNT }),
+                        onClick = if (state.accounts.isEmpty()) null else ({
+                            onRefreshAccounts()
+                            dialog = SettingsDialog.DEFAULT_ACCOUNT
+                        }),
                     ),
                 )
             },

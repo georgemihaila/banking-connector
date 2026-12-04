@@ -67,8 +67,13 @@ class MoneyMatterClient(
             .orThrow("Sign-in failed", withBody = false)
     }
 
+    /**
+     * The accounts that can take transactions. MoneyMatter returns archived accounts too, with `"status": "archived"`,
+     * so they are left out here; an account with no status is treated as active.
+     */
     suspend fun accounts(): List<Account> = getList("/api/v1/accounts") { obj ->
         val id = obj.str("id") ?: return@getList null
+        if (obj.str("status") == STATUS_ARCHIVED) return@getList null
         Account(id, obj.str("name") ?: id)
     }
 
@@ -184,6 +189,8 @@ class MoneyMatterClient(
     companion object {
         /** Tag put on every transaction this app creates, so they can be told apart in MoneyMatter. */
         const val AUTO_IMPORT_TAG = "Auto-imported"
+        /** The `status` MoneyMatter gives an account that has been archived. */
+        private const val STATUS_ARCHIVED = "archived"
         private const val AUTO_IMPORT_TAG_COLOR = "#6B7280"
 
         /** MoneyMatter refuses longer notes. */
