@@ -5,6 +5,9 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.example.moneymatterconnector.backup.BackupException
+import com.example.moneymatterconnector.backup.DestinationDto
+import com.example.moneymatterconnector.backup.SettingsDto
 import com.example.moneymatterconnector.destination.Catalog
 import com.example.moneymatterconnector.destination.DestinationJson
 import com.example.moneymatterconnector.destination.DestinationKeys
@@ -139,6 +142,84 @@ class Settings(context: Context) : DestinationSettings {
         if (value == null) memo.remove(key) else memo[key] = value
         prefs.edit { putString(DestinationKeys.memo(type), DestinationJson.encodeMap(memo)) }
     }
+
+    /**
+     * Every saved option, for a backup. Status values (the times of the last capture and connection) are left out.
+     * A destination with nothing saved is not listed.
+     */
+    fun backupSettings(): SettingsDto = SettingsDto(
+        activeDestination = activeDestination.name,
+        installId = prefs.getString(KEY_INSTALL_ID, null),
+        claudeKey = prefs.getString(KEY_CLAUDE_KEY, null),
+        claudeModel = prefs.getString(KEY_CLAUDE_MODEL, null),
+        claudeSystemPrompt = prefs.getString(KEY_CLAUDE_SYSTEM, null),
+        claudeRegexPrompt = prefs.getString(KEY_CLAUDE_REGEX, null),
+        defaultCurrency = prefs.getString(KEY_CURRENCY, null),
+        reviewMode = prefs.getString(KEY_REVIEW, null),
+        dedupMinutes = if (prefs.contains(KEY_DEDUP)) prefs.getInt(KEY_DEDUP, 0) else null,
+        destinations = DestinationType.entries.mapNotNull { type ->
+            destinationBackup(type)?.let { type.name to it }
+        }.toMap(),
+    )
+
+    private fun destinationBackup(type: DestinationType): DestinationDto? {
+        val config = config(type)
+        val catalog = catalog(type)
+        val defaultAccount = defaultAccountId(type)
+        val memo = DestinationJson.decodeMap(prefs.getString(DestinationKeys.memo(type), null))
+        if (config.isEmpty() && catalog.accounts.isEmpty() && catalog.categories.isEmpty() && defaultAccount == null && memo.isEmpty()) {
+            return null
+        }
+        return DestinationDto(
+            config = config,
+            accounts = catalog.accounts,
+            categories = catalog.categories,
+            defaultAccountId = defaultAccount,
+            memo = memo,
+        )
+    }
+
+    /**
+     * Replaces every option with the backed-up one, in one write. An option the backup does not have goes back to its
+     * default, and a destination it does not list is cleared. Names are checked before anything is written.
+     */
+    fun restoreBackupSettings(backup: SettingsDto) {
+        val active = backup.activeDestination?.let(::destinationOf)
+        val destinations = backup.destinations.mapKeys { (name, _) -> destinationOf(name) }
+        backup.reviewMode?.let { name -> ReviewMode.entries.firstOrNull { it.name == name } ?: throw damagedBackup() }
+
+        prefs.edit(commit = true) {
+            fun put(key: String, value: String?) = if (value == null) remove(key) else putString(key, value)
+            DestinationType.entries.forEach { type ->
+                remove(DestinationKeys.config(type))
+                remove(DestinationKeys.memo(type))
+                remove(DestinationKeys.accounts(type))
+                remove(DestinationKeys.categories(type))
+                remove(DestinationKeys.defaultAccount(type))
+            }
+            destinations.forEach { (type, saved) ->
+                putString(DestinationKeys.config(type), DestinationJson.encodeMap(saved.config))
+                putString(DestinationKeys.accounts(type), DestinationJson.encodeAccounts(saved.accounts))
+                putString(DestinationKeys.categories(type), DestinationJson.encodeCategories(saved.categories))
+                put(DestinationKeys.defaultAccount(type), saved.defaultAccountId)
+                putString(DestinationKeys.memo(type), DestinationJson.encodeMap(saved.memo))
+            }
+            put(DestinationKeys.ACTIVE, active?.name)
+            put(KEY_INSTALL_ID, backup.installId)
+            put(KEY_CLAUDE_KEY, backup.claudeKey)
+            put(KEY_CLAUDE_MODEL, backup.claudeModel)
+            put(KEY_CLAUDE_SYSTEM, backup.claudeSystemPrompt)
+            put(KEY_CLAUDE_REGEX, backup.claudeRegexPrompt)
+            put(KEY_CURRENCY, backup.defaultCurrency)
+            put(KEY_REVIEW, backup.reviewMode)
+            if (backup.dedupMinutes == null) remove(KEY_DEDUP) else putInt(KEY_DEDUP, backup.dedupMinutes)
+        }
+    }
+
+    private fun destinationOf(name: String): DestinationType =
+        DestinationType.entries.firstOrNull { it.name == name } ?: throw damagedBackup()
+
+    private fun damagedBackup() = BackupException(BackupException.Reason.DAMAGED)
 
     /**
      * Moves the MoneyMatter settings saved before destinations existed into the MoneyMatter destination's keys.

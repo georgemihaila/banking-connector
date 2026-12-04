@@ -27,6 +27,9 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsClaudeRoute
 @Serializable data object SimulateRoute
 
+/** Backup and restore, from Settings. */
+@Serializable data object BackupRoute
+
 /** Where a tap on a notification takes the user. */
 sealed interface OpenTarget {
     /** The transaction, on the Outbox tab that holds it. */

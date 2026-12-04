@@ -13,6 +13,7 @@ import androidx.room.Update
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.moneymatterconnector.backup.BackupDao
 import com.example.moneymatterconnector.destination.DestinationType
 import kotlinx.coroutines.flow.Flow
 
@@ -419,6 +420,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun rules(): RuleDao
     abstract fun transactions(): TransactionDao
     abstract fun outbox(): OutboxDao
+    abstract fun backup(): BackupDao
 }
 
 /** Builds a migration that runs each statement in [sql], in order. Existing data is kept. */

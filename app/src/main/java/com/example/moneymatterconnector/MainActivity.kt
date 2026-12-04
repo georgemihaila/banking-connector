@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -44,8 +45,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.toRoute
+import com.example.moneymatterconnector.backup.restartApp
 import com.example.moneymatterconnector.capture.KeepAliveService
 import com.example.moneymatterconnector.pipeline.OutcomeNotifier
+import com.example.moneymatterconnector.ui.backup.BackupScreen
+import com.example.moneymatterconnector.ui.navigation.BackupRoute
 import com.example.moneymatterconnector.ui.MainViewModel
 import com.example.moneymatterconnector.ui.navigation.OpenTarget
 import com.example.moneymatterconnector.ui.apps.AppsScreen
@@ -192,6 +196,14 @@ fun MoneymatterConnectorApp(
                         onOpenDestinations = { nav.navigate(DestinationsRoute) },
                         onOpenClaude = { nav.navigate(SettingsClaudeRoute) },
                         onOpenSimulate = { nav.navigate(SimulateRoute) },
+                        onOpenBackup = { nav.navigate(BackupRoute) },
+                    )
+                }
+                composable<BackupRoute> {
+                    val context = LocalContext.current
+                    BackupScreen(
+                        onBack = { nav.popBackStack() },
+                        onRestored = { restartApp(context) },
                     )
                 }
                 composable<RuleEditorRoute> {
