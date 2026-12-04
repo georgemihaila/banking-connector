@@ -146,7 +146,7 @@ fun LockScreen(
 @Preview(name = "Dark", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun LockScreenPinPreview() {
-    BankingConnectorTheme(dynamicColor = false) {
+    BankingConnectorTheme() {
         Surface(Modifier.fillMaxSize()) {
             Column(
                 Modifier.fillMaxSize().padding(24.dp),

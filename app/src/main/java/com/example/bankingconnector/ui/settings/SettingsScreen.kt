@@ -1,10 +1,21 @@
 package com.example.bankingconnector.ui.settings
 
 import com.example.bankingconnector.ui.components.CardListItem
+import com.example.bankingconnector.ui.components.GroupPosition
+import com.example.bankingconnector.ui.components.groupedItems
+import com.example.bankingconnector.ui.components.groupGap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material3.Switch
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.bankingconnector.ui.components.DestinationIcon
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -108,12 +119,33 @@ fun SettingsScreen(
         onSetReviewMode = vm::setReviewMode,
         onSetCurrency = vm::setDefaultCurrency,
         onSetDedupMinutes = vm::setDedupMinutes,
+        onSetWallpaperColors = vm::setWallpaperColors,
         onOpenListenerSettings = { context.startActivity(vm.listenerSettingsIntent()) },
         onOpenBatterySettings = { context.startActivity(vm.batteryIntent()) },
     )
 }
 
-/** The stateless settings list. Small choices open a dialog here; the values are changed through the callbacks. */
+/** One row of the settings list: its title, the current value on the right, and what a tap does. */
+private class SettingsRowSpec(
+    val title: String,
+    val icon: ImageVector? = null,
+    val supporting: String? = null,
+    val value: String? = null,
+    val leading: (@Composable () -> Unit)? = null,
+    /** Set for a switch row: the switch's state and the change it asks for. */
+    val toggle: Pair<Boolean, (Boolean) -> Unit>? = null,
+    /** Set for a row that opens something; it gets a chevron. */
+    val onClick: (() -> Unit)? = null,
+)
+
+/** A titled group of rows. Its rows share one container, so the group reads as one block. */
+private class SettingsSectionSpec(val title: String, val rows: List<SettingsRowSpec>)
+
+/**
+ * The stateless settings list, in groups. The current value sits on the right of each row; rows that open something
+ * have a chevron. Destination and Claude open their own pages; the small choices open a dialog here. The values are
+ * changed through the callbacks.
+ */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsContent(
@@ -130,6 +162,7 @@ fun SettingsContent(
     onSetReviewMode: (ReviewMode) -> Unit,
     onSetCurrency: (String) -> Unit,
     onSetDedupMinutes: (Int) -> Unit,
+    onSetWallpaperColors: (Boolean) -> Unit,
     onOpenListenerSettings: () -> Unit,
     onOpenBatterySettings: () -> Unit,
 ) {
@@ -186,141 +219,178 @@ fun SettingsContent(
         null -> Unit
     }
 
-    TopLevelScaffold(title = stringResource(R.string.tab_settings)) { padding ->
-        LazyColumn(
-            contentPadding = listContentPadding(padding, extraBottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            item { SectionTitle(stringResource(R.string.settings_group_account)) }
-            item {
-                SettingsRow(
-                    leading = { DestinationIcon(state.destinationType, size = 32.dp) },
-                    title = stringResource(R.string.settings_destination),
-                    supporting = destinationSummary(state),
-                    onClick = onOpenDestinations,
-                )
-            }
-            if (state.showDefaultAccount) item {
-                SettingsRow(
-                    icon = Icons.Filled.AccountBalanceWallet,
-                    title = stringResource(R.string.settings_default_account),
-                    supporting = if (state.accounts.isEmpty()) stringResource(R.string.settings_load_accounts_first)
-                    else defaultAccountName ?: notSet,
-                    onClick = if (state.accounts.isEmpty()) null else ({ dialog = SettingsDialog.DEFAULT_ACCOUNT }),
-                )
-            }
-
-            item { SectionTitle(stringResource(R.string.settings_group_classification)) }
-            item {
-                SettingsRow(
-                    icon = Icons.Filled.Key,
-                    title = stringResource(R.string.settings_claude),
-                    supporting = if (state.hasClaude) stringResource(R.string.settings_claude_key_set, state.claudeModel) else notSet,
-                    onClick = onOpenClaude,
-                )
-            }
-            item {
-                SettingsRow(
-                    icon = Icons.Filled.FactCheck,
-                    title = stringResource(R.string.settings_review_mode),
-                    supporting = reviewModeLabel(state.reviewMode),
-                    onClick = { dialog = SettingsDialog.REVIEW_MODE },
-                )
-            }
-
-            item { SectionTitle(stringResource(R.string.settings_group_behaviour)) }
-            item {
-                SettingsRow(
-                    icon = Icons.Filled.AttachMoney,
-                    title = stringResource(R.string.settings_currency),
-                    supporting = state.currency,
-                    onClick = { dialog = SettingsDialog.CURRENCY },
-                )
-            }
-            item {
-                SettingsRow(
-                    icon = Icons.Filled.ContentCopy,
-                    title = stringResource(R.string.settings_duplicate_window),
-                    supporting = stringResource(R.string.settings_duplicate_minutes, state.dedupMinutes),
-                    onClick = { dialog = SettingsDialog.DEDUP },
-                )
-            }
-
-            item { SectionTitle(stringResource(R.string.settings_group_system)) }
-            item {
-                SettingsRow(
-                    icon = Icons.Filled.Lock,
-                    title = stringResource(R.string.app_lock_title),
-                    supporting = appLockMode.label(),
-                    onClick = onOpenAppLock,
-                )
-            }
-            item {
-                SettingsRow(
-                    icon = Icons.Filled.Notifications,
-                    title = stringResource(R.string.settings_notification_access),
-                    supporting = stringResource(
-                        if (state.listening) R.string.settings_allowed else R.string.settings_not_allowed,
+    val sections = listOf(
+        SettingsSectionSpec(
+            stringResource(R.string.settings_group_appearance),
+            listOf(
+                SettingsRowSpec(
+                    title = stringResource(R.string.settings_wallpaper_colors),
+                    icon = Icons.Filled.Palette,
+                    supporting = stringResource(R.string.settings_wallpaper_colors_supporting),
+                    toggle = state.wallpaperColors to onSetWallpaperColors,
+                ),
+            ),
+        ),
+        SettingsSectionSpec(
+            stringResource(R.string.settings_group_account),
+            buildList {
+                add(
+                    SettingsRowSpec(
+                        title = stringResource(R.string.settings_destination),
+                        supporting = destinationSummary(state),
+                        value = state.destinationName,
+                        leading = { DestinationIcon(state.destinationType, size = 32.dp) },
+                        onClick = onOpenDestinations,
                     ),
-                    onClick = onOpenListenerSettings,
                 )
-            }
-            item {
-                SettingsRow(
-                    icon = Icons.Filled.BatterySaver,
+                if (state.showDefaultAccount) add(
+                    SettingsRowSpec(
+                        title = stringResource(R.string.settings_default_account),
+                        icon = Icons.Filled.AccountBalanceWallet,
+                        supporting = if (state.accounts.isEmpty()) stringResource(R.string.settings_load_accounts_first) else null,
+                        value = if (state.accounts.isEmpty()) null else defaultAccountName ?: notSet,
+                        onClick = if (state.accounts.isEmpty()) null else ({ dialog = SettingsDialog.DEFAULT_ACCOUNT }),
+                    ),
+                )
+            },
+        ),
+        SettingsSectionSpec(
+            stringResource(R.string.settings_group_classification),
+            listOf(
+                SettingsRowSpec(
+                    title = stringResource(R.string.settings_claude),
+                    icon = Icons.Filled.Key,
+                    value = if (state.hasClaude) state.claudeModel else notSet,
+                    onClick = onOpenClaude,
+                ),
+                SettingsRowSpec(
+                    title = stringResource(R.string.settings_review_mode),
+                    icon = Icons.Filled.FactCheck,
+                    value = reviewModeLabel(state.reviewMode),
+                    onClick = { dialog = SettingsDialog.REVIEW_MODE },
+                ),
+            ),
+        ),
+        SettingsSectionSpec(
+            stringResource(R.string.settings_group_behaviour),
+            listOf(
+                SettingsRowSpec(
+                    title = stringResource(R.string.settings_currency),
+                    icon = Icons.Filled.AttachMoney,
+                    value = state.currency,
+                    onClick = { dialog = SettingsDialog.CURRENCY },
+                ),
+                SettingsRowSpec(
+                    title = stringResource(R.string.settings_duplicate_window),
+                    icon = Icons.Filled.ContentCopy,
+                    value = stringResource(R.string.settings_duplicate_minutes, state.dedupMinutes),
+                    onClick = { dialog = SettingsDialog.DEDUP },
+                ),
+            ),
+        ),
+        SettingsSectionSpec(
+            stringResource(R.string.settings_group_system),
+            listOf(
+                SettingsRowSpec(
+                    title = stringResource(R.string.app_lock_title),
+                    icon = Icons.Filled.Lock,
+                    value = appLockMode.label(),
+                    onClick = onOpenAppLock,
+                ),
+                SettingsRowSpec(
+                    title = stringResource(R.string.settings_notification_access),
+                    icon = Icons.Filled.Notifications,
+                    value = stringResource(if (state.listening) R.string.settings_allowed else R.string.settings_not_allowed),
+                    onClick = onOpenListenerSettings,
+                ),
+                SettingsRowSpec(
                     title = stringResource(R.string.settings_battery),
-                    supporting = stringResource(
+                    icon = Icons.Filled.BatterySaver,
+                    value = stringResource(
                         if (state.batteryOk) R.string.settings_battery_unrestricted else R.string.settings_battery_restricted,
                     ),
                     onClick = onOpenBatterySettings,
-                )
-            }
-
-            item { SectionTitle(stringResource(R.string.settings_group_tools)) }
-            item {
-                SettingsRow(
-                    icon = Icons.Filled.PlayArrow,
+                ),
+            ),
+        ),
+        SettingsSectionSpec(
+            stringResource(R.string.settings_group_tools),
+            listOf(
+                SettingsRowSpec(
                     title = stringResource(R.string.setup_run_again),
+                    icon = Icons.Filled.PlayArrow,
                     supporting = stringResource(R.string.setup_run_again_supporting),
                     onClick = onOpenSetup,
-                )
-            }
-            item {
-                SettingsRow(
-                    icon = Icons.Filled.Science,
+                ),
+                SettingsRowSpec(
                     title = stringResource(R.string.settings_simulate),
+                    icon = Icons.Filled.Science,
                     supporting = stringResource(R.string.settings_simulate_supporting),
                     onClick = onOpenSimulate,
-                )
-            }
-
-            item { SectionTitle(stringResource(R.string.settings_group_data)) }
-            item {
-                SettingsRow(
-                    icon = Icons.Filled.Backup,
+                ),
+            ),
+        ),
+        SettingsSectionSpec(
+            stringResource(R.string.settings_group_data),
+            listOf(
+                SettingsRowSpec(
                     title = stringResource(R.string.settings_backup),
+                    icon = Icons.Filled.Backup,
                     supporting = stringResource(R.string.settings_backup_supporting),
                     onClick = onOpenBackup,
-                )
-            }
-
-            item { SectionTitle(stringResource(R.string.settings_group_about)) }
-            item {
-                SettingsRow(
-                    icon = Icons.Filled.Info,
+                ),
+            ),
+        ),
+        SettingsSectionSpec(
+            stringResource(R.string.settings_group_about),
+            listOf(
+                SettingsRowSpec(
                     title = stringResource(R.string.settings_app_version),
-                    supporting = appVersion.ifBlank { notSet },
-                    onClick = null,
-                )
+                    icon = Icons.Filled.Info,
+                    value = appVersion.ifBlank { notSet },
+                ),
+                SettingsRowSpec(
+                    title = stringResource(R.string.settings_source_code),
+                    icon = Icons.Filled.Code,
+                    value = SOURCE_URL.removePrefix("https://"),
+                    onClick = { uriHandler.openUri(SOURCE_URL) },
+                ),
+            ),
+        ),
+    )
+
+    TopLevelScaffold(title = stringResource(R.string.tab_settings)) { padding ->
+        LazyColumn(contentPadding = listContentPadding(padding, extraBottom = 24.dp)) {
+            sections.forEach { section ->
+                item(key = "title-${section.title}") { SectionTitle(section.title) }
+                groupedItems(section.rows, key = { it.title }) { row, position ->
+                    SettingsRowItem(row, position)
+                }
             }
             item {
-                SettingsRow(
-                    icon = Icons.Filled.Code,
-                    title = stringResource(R.string.settings_source_code),
-                    supporting = SOURCE_URL.removePrefix("https://"),
-                    onClick = { uriHandler.openUri(SOURCE_URL) },
-                )
+                AppFooter(appVersion = appVersion, modifier = Modifier.padding(top = 32.dp))
             }
+        }
+    }
+}
+
+/** The app's logo, name and version, at the foot of the settings list. */
+@Composable
+private fun AppFooter(appVersion: String, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(
+            painter = painterResource(R.drawable.app_logo),
+            contentDescription = null,
+            modifier = Modifier.size(56.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall)
+        if (appVersion.isNotBlank()) {
+            Text(
+                stringResource(R.string.settings_version_line, appVersion),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -338,34 +408,40 @@ private fun destinationSummary(state: SettingsUiState): String {
     }
 }
 
-/** One settings row: a leading icon, the setting's name, and its current value underneath. */
+/** One settings row: the value on the right, then a switch or a chevron for rows that do something. */
 @Composable
-private fun SettingsRow(
-    icon: ImageVector,
-    title: String,
-    supporting: String,
-    onClick: (() -> Unit)?,
-) = SettingsRow(
-    leading = { Icon(icon, contentDescription = null) },
-    title = title,
-    supporting = supporting,
-    onClick = onClick,
-)
-
-/** The same row with any leading content, such as a destination's icon. */
-@Composable
-private fun SettingsRow(
-    leading: @Composable () -> Unit,
-    title: String,
-    supporting: String,
-    onClick: (() -> Unit)?,
-) {
+private fun SettingsRowItem(row: SettingsRowSpec, position: GroupPosition) {
     CardListItem(
-        modifier = Modifier,
-        onClick = onClick,
-        leading = leading,
-        headline = { Text(title) },
-        supporting = { Text(supporting, maxLines = 2) },
+        modifier = Modifier.groupGap(position),
+        position = position,
+        onClick = row.onClick,
+        leading = row.leading ?: row.icon?.let { icon -> { Icon(icon, contentDescription = null) } },
+        headline = { Text(row.title) },
+        supporting = row.supporting?.let { text -> { Text(text, maxLines = 2) } },
+        trailing = {
+            val toggle = row.toggle
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                row.value?.let { value ->
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 160.dp),
+                    )
+                }
+                if (toggle != null) {
+                    Switch(checked = toggle.first, onCheckedChange = toggle.second)
+                } else if (row.onClick != null) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
     )
 }
 

@@ -71,6 +71,27 @@ import com.example.bankingconnector.ui.components.categoryPath
 import com.example.bankingconnector.ui.components.groupByDay
 import com.example.bankingconnector.ui.components.listContentPadding
 import com.example.bankingconnector.ui.components.LoadMoreWhenNearEnd
+import com.example.bankingconnector.ui.components.AppIcon
+import com.example.bankingconnector.ui.components.GroupPosition
+import com.example.bankingconnector.ui.components.MutedText
+import com.example.bankingconnector.ui.components.groupedItems
+import com.example.bankingconnector.ui.components.groupGap
+import com.example.bankingconnector.ui.components.groupShapeOf
+import com.example.bankingconnector.ui.components.skeletonRows
+import com.example.bankingconnector.ui.theme.extendedColors
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.bankingconnector.ui.components.pageLoadingItem
 import com.example.bankingconnector.ui.components.notifStatusLabel
 import com.example.bankingconnector.ui.components.notifStatusTone
@@ -183,6 +204,10 @@ fun HomeContent(
     // old notification id, so a plain remember would open the same sheet again on the next visit to Home.
     // The MoneyMatter status is only checked while this page is resumed: once on arrival, then every minute.
     var focusHandled by rememberSaveable(focusNotificationId) { mutableStateOf(false) }
+    // Ignored notifications are hidden by default; the chip in the list header shows them.
+    var showIgnored by rememberSaveable { mutableStateOf(false) }
+    val ignoredCount = state.recent.count { it.status == NotifStatus.IGNORED }
+    val shown = if (showIgnored) state.recent else state.recent.filter { it.status != NotifStatus.IGNORED }
 
     // Relative times are read again every 30 seconds, so "5 min. ago" keeps counting while the page is open.
     val now by produceState(System.currentTimeMillis()) {
@@ -281,7 +306,6 @@ fun HomeContent(
         LazyColumn(
             state = listState,
             contentPadding = listContentPadding(padding),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
                 ListenerStatusRow(
@@ -291,6 +315,7 @@ fun HomeContent(
                     server = state.server,
                     destinationName = state.destinationName,
                     destinationType = state.destinationType,
+                    modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
             item {
@@ -307,12 +332,15 @@ fun HomeContent(
                 SummaryCard(
                     waiting = state.pendingCount,
                     queued = state.queuedCount,
-                    lastCapturedAt = state.lastCapturedAt,
                     onWaitingClick = onOpenOutbox,
-                    now = now,
+                    modifier = Modifier.padding(top = 8.dp),
                 )
             }
-            if (state.recent.isEmpty()) {
+
+            if (!state.loaded) {
+                item { SectionTitle(stringResource(R.string.home_recent)) }
+                skeletonRows()
+            } else if (state.recent.isEmpty()) {
                 item {
                     EmptyState(
                         icon = Icons.Filled.Notifications,
@@ -321,15 +349,28 @@ fun HomeContent(
                     )
                 }
             } else {
-                item { SectionTitle(stringResource(R.string.home_recent)) }
-                groupByDay(state.recent) { it.postedAt }.forEach { (day, group) ->
+                item {
+                    RecentHeader(
+                        ignored = ignoredCount,
+                        showIgnored = showIgnored,
+                        onToggleIgnored = { showIgnored = !showIgnored },
+                    )
+                }
+                if (shown.isEmpty()) item {
+                    MutedText(
+                        stringResource(R.string.home_only_ignored),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                    )
+                }
+                groupByDay(shown) { it.postedAt }.forEach { (day, group) ->
                     stickyHeader(key = "day-$day") { DayHeader(day) }
-                    items(group, key = { it.id }) { n ->
+                    groupedItems(group, key = { it.id }) { n, position ->
                         val chosen = selection
                         SwipeDeleteBox(
                             enabled = chosen == null,
                             onDelete = { deleting = listOf(n) },
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem().groupGap(position),
+                            shape = groupShapeOf(position),
                         ) {
                             NotificationRow(
                                 n = n,
@@ -345,6 +386,7 @@ fun HomeContent(
                                 },
                                 onLongClick = { if (chosen == null) selection = setOf(n.id) },
                                 now = now,
+                                position = position,
                             )
                         }
                     }
@@ -355,6 +397,10 @@ fun HomeContent(
     }
 }
 
+/**
+ * The listener's state as one line: a live dot, whether it is listening, the destination's status and when the
+ * listener last connected.
+ */
 @Composable
 private fun ListenerStatusRow(
     listening: Boolean,
@@ -363,71 +409,94 @@ private fun ListenerStatusRow(
     server: ServerStatus,
     destinationName: String,
     destinationType: DestinationType,
+    modifier: Modifier = Modifier,
 ) {
+    val parts = listOf(
+        stringResource(if (listening) R.string.home_listening else R.string.home_not_listening),
+        serverLabel(server, destinationName),
+        stringResource(R.string.home_last_connected, relativeTimeOrNever(lastConnectedAt, now)),
+    )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        modifier.fillMaxWidth().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StatusPill(
-            label = stringResource(if (listening) R.string.home_listening else R.string.home_not_listening),
-            tone = if (listening) Tone.SUCCESS else Tone.ERROR,
-        )
+        LiveDot(color = if (listening) extendedColors.success else MaterialTheme.colorScheme.error, pulsing = listening)
+        Spacer(Modifier.width(10.dp))
+        DestinationIcon(destinationType, size = 20.dp)
         Spacer(Modifier.width(8.dp))
-        DestinationIcon(destinationType, size = 24.dp)
-        Spacer(Modifier.width(6.dp))
-        ServerPill(server, destinationName)
-        Spacer(Modifier.weight(1f))
         Text(
-            text = stringResource(
-                R.string.home_last_connected,
-                relativeTimeOrNever(lastConnectedAt, now),
-            ),
-            style = MaterialTheme.typography.labelMedium,
+            text = parts.joinToString("  ·  "),
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** Green when the active destination answers and the sign-in works, red when it cannot be reached or refuses. */
+/** A small dot that pulses outward while the listener is running, so "live" is visible at a glance. */
 @Composable
-private fun ServerPill(server: ServerStatus, destinationName: String) {
-    val (label, tone) = when (server) {
-        ServerStatus.Unknown -> stringResource(R.string.home_server_checking, destinationName) to Tone.NEUTRAL
-        ServerStatus.NotSetUp -> stringResource(R.string.home_server_not_set_up, destinationName) to Tone.NEUTRAL
-        ServerStatus.Connected -> stringResource(R.string.home_server_connected, destinationName) to Tone.SUCCESS
-        is ServerStatus.Unreachable -> stringResource(R.string.home_server_unreachable, destinationName) to Tone.ERROR
-        is ServerStatus.Rejected -> stringResource(R.string.home_server_rejected, destinationName) to Tone.ERROR
+private fun LiveDot(color: Color, pulsing: Boolean) {
+    Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+        if (pulsing) {
+            val transition = rememberInfiniteTransition(label = "live-dot")
+            val scale by transition.animateFloat(
+                initialValue = 1f,
+                targetValue = 2.2f,
+                animationSpec = infiniteRepeatable(tween(1600), RepeatMode.Restart),
+                label = "live-dot-scale",
+            )
+            val halo by transition.animateFloat(
+                initialValue = 0.5f,
+                targetValue = 0f,
+                animationSpec = infiniteRepeatable(tween(1600), RepeatMode.Restart),
+                label = "live-dot-alpha",
+            )
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = halo
+                    }
+                    .background(color, CircleShape),
+            )
+        }
+        Box(Modifier.size(8.dp).background(color, CircleShape))
     }
-    StatusPill(label = label, tone = tone)
 }
 
+/** The destination's status as a short phrase for the status line. */
 @Composable
-private fun SummaryCard(waiting: Int, queued: Int, lastCapturedAt: Long, onWaitingClick: () -> Unit, now: Long) {
+private fun serverLabel(server: ServerStatus, destinationName: String): String = when (server) {
+    ServerStatus.Unknown -> stringResource(R.string.home_server_checking, destinationName)
+    ServerStatus.NotSetUp -> stringResource(R.string.home_server_not_set_up, destinationName)
+    ServerStatus.Connected -> stringResource(R.string.home_server_connected, destinationName)
+    is ServerStatus.Unreachable -> stringResource(R.string.home_server_unreachable, destinationName)
+    is ServerStatus.Rejected -> stringResource(R.string.home_server_rejected, destinationName)
+}
+
+/** The Overview: what is waiting for review and what is queued, as large numbers on a tonal card. */
+@Composable
+private fun SummaryCard(waiting: Int, queued: Int, onWaitingClick: () -> Unit, modifier: Modifier = Modifier) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.home_summary), style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile(
-                    value = waiting.toString(),
+                    value = waiting,
                     label = stringResource(R.string.home_waiting_review),
                     onClick = onWaitingClick,
                     modifier = Modifier.weight(1f),
                 )
                 StatTile(
-                    value = queued.toString(),
+                    value = queued,
                     label = stringResource(R.string.home_queued),
-                    modifier = Modifier.weight(1f),
-                )
-                StatTile(
-                    value = relativeTimeOrNever(lastCapturedAt, now),
-                    label = stringResource(R.string.home_last_capture),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -436,20 +505,45 @@ private fun SummaryCard(waiting: Int, queued: Int, lastCapturedAt: Long, onWaiti
 }
 
 @Composable
-private fun StatTile(value: String, label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+private fun StatTile(value: Int, label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     Surface(
         modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Column(Modifier.padding(14.dp)) {
+            // The number eases to its new value when it changes, instead of jumping.
+            AnimatedContent(targetState = value, label = "stat-value") { count ->
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The "Recent notifications" title, with a chip that shows or hides the ignored ones. */
+@Composable
+private fun RecentHeader(ignored: Int, showIgnored: Boolean, onToggleIgnored: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.home_recent),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        if (ignored > 0) {
+            FilterChip(
+                selected = showIgnored,
+                onClick = onToggleIgnored,
+                label = { Text(stringResource(R.string.home_show_ignored, ignored)) },
+            )
         }
     }
 }
@@ -463,27 +557,29 @@ private fun NotificationRow(
     selecting: Boolean,
     checked: Boolean,
     now: Long,
+    position: GroupPosition,
     modifier: Modifier = Modifier,
 ) {
-    val pick: @Composable () -> Unit = { Checkbox(checked = checked, onCheckedChange = null) }
+    val leading: @Composable () -> Unit = if (selecting) {
+        { Checkbox(checked = checked, onCheckedChange = null) }
+    } else {
+        { AppIcon(n.packageName, size = 36.dp) }
+    }
     CardListItem(
         modifier = modifier,
+        position = position,
         onClick = onClick,
         onLongClick = onLongClick,
-        leading = if (selecting) pick else null,
-        overline = { Text(n.appLabel, style = MaterialTheme.typography.labelSmall) },
+        leading = leading,
+        overline = { Text("${n.appLabel}  ·  ${relativeTime(n.postedAt, now)}", style = MaterialTheme.typography.labelSmall) },
         headline = {
             Text(n.title.ifBlank { stringResource(R.string.notif_no_title) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         supporting = { Text(n.text, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         trailing = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (tx != null) AmountText(tx, style = MaterialTheme.typography.labelLarge)
                 StatusPill(label = notifStatusLabel(n.status), tone = notifStatusTone(n.status))
-                Text(
-                    relativeTime(n.postedAt, now),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         },
     )

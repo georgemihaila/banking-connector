@@ -26,6 +26,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -116,6 +117,8 @@ fun SwipeDeleteBox(
     enabled: Boolean,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The shape of the row, so the delete background matches a grouped row's corners. */
+    shape: Shape = MaterialTheme.shapes.medium,
     content: @Composable () -> Unit,
 ) {
     val state = rememberSwipeToDismissBoxState(
@@ -133,7 +136,7 @@ fun SwipeDeleteBox(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .clip(MaterialTheme.shapes.medium)
+                        .clip(shape)
                         .background(MaterialTheme.colorScheme.errorContainer)
                         .padding(start = 20.dp),
                     contentAlignment = Alignment.CenterStart,

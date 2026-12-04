@@ -2,4 +2,10 @@
 <resources>
 
     <style name="Theme.BankingConnector" parent="android:Theme.Material.NoActionBar" />
+
+    <style name="Theme.BankingConnector.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/app_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.BankingConnector</item>
+    </style>
 </resources>

@@ -38,6 +38,7 @@ data class SettingsUiState(
     val dedupMinutes: Int,
     val listening: Boolean,
     val batteryOk: Boolean,
+    val wallpaperColors: Boolean,
 )
 
 private class DeviceState(val listening: Boolean, val batteryOk: Boolean)
@@ -57,6 +58,7 @@ private fun uiStateOf(s: SettingsSnapshot, d: DeviceState, name: String, status:
     dedupMinutes = s.dedupMinutes,
     listening = d.listening,
     batteryOk = d.batteryOk,
+    wallpaperColors = s.wallpaperColors,
 )
 
 @HiltViewModel
@@ -91,4 +93,5 @@ class SettingsViewModel @Inject constructor(
     fun setReviewMode(mode: ReviewMode) = settings.setReviewMode(mode)
     fun setDefaultCurrency(currency: String) = settings.setDefaultCurrency(currency)
     fun setDedupMinutes(minutes: Int) = settings.setDedupMinutes(minutes)
+    fun setWallpaperColors(enabled: Boolean) = settings.setWallpaperColors(enabled)
 }

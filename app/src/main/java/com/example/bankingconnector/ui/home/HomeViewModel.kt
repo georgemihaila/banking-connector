@@ -31,6 +31,8 @@ import javax.inject.Inject
 import com.example.bankingconnector.data.repository.DeleteOutcome
 
 data class HomeUiState(
+    /** False until the first read of the stored notifications, so the list can show placeholders meanwhile. */
+    val loaded: Boolean = false,
     /** The notifications loaded so far, most recent first. */
     val recent: List<CapturedNotification> = emptyList(),
     /** Whether more notifications are stored beyond [recent]. */
@@ -87,6 +89,7 @@ class HomeViewModel @Inject constructor(
         settings.state,
     ) { view, pending, queued, s ->
         HomeUiState(
+            loaded = true,
             recent = view.recent,
             recentHasMore = view.hasMore,
             transactionsById = view.transactionsById,

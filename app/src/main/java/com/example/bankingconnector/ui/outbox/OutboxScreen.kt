@@ -71,6 +71,11 @@ import com.example.bankingconnector.ui.components.TopLevelScaffold
 import com.example.bankingconnector.ui.components.categoryPath
 import com.example.bankingconnector.ui.components.groupByDay
 import com.example.bankingconnector.ui.components.LoadMoreWhenNearEnd
+import com.example.bankingconnector.ui.components.groupedItems
+import com.example.bankingconnector.ui.components.groupGap
+import com.example.bankingconnector.ui.components.groupShapeOf
+import com.example.bankingconnector.ui.components.skeletonRows
+import androidx.compose.material3.Badge
 import com.example.bankingconnector.ui.components.pageLoadingItem
 import com.example.bankingconnector.ui.components.shortDateTime
 import kotlinx.coroutines.launch
@@ -80,6 +85,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Checkbox
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.example.bankingconnector.ui.components.DeleteDialog
 import com.example.bankingconnector.ui.components.DeleteSelectionBar
 import com.example.bankingconnector.ui.components.SwipeDeleteBox
@@ -218,10 +225,11 @@ fun OutboxContent(
         }
     }
 
+    // Each tab's count is a badge beside its name, shown only when there is something in it.
     val tabs = listOf(
-        stringResource(R.string.outbox_tab_review, visiblePending.size),
-        stringResource(R.string.outbox_tab_queue, queue),
-        stringResource(R.string.outbox_tab_sent, state.sentTotal),
+        stringResource(R.string.outbox_tab_review) to visiblePending.size,
+        stringResource(R.string.outbox_tab_queue) to queue,
+        stringResource(R.string.outbox_tab_sent) to state.sentTotal,
     )
 
     deleting?.let { txs ->
@@ -294,8 +302,8 @@ fun OutboxContent(
                 },
         ) {
             PrimaryTabRow(selectedTabIndex = tab) {
-                tabs.forEachIndexed { index, label ->
-                    Tab(selected = tab == index, onClick = { tab = index }, text = { Text(label, maxLines = 1) })
+                tabs.forEachIndexed { index, (label, count) ->
+                    Tab(selected = tab == index, onClick = { tab = index }, text = { TabLabel(label, count) })
                 }
             }
             val listPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp)
@@ -305,13 +313,6 @@ fun OutboxContent(
                     contentPadding = listPadding,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    item {
-                        Text(
-                            stringResource(R.string.outbox_intro),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     emptyStateItem(show = visiblePending.isEmpty(), icon = Icons.Filled.DoneAll, title = R.string.outbox_empty_title, body = R.string.outbox_empty_body)
                     items(visiblePending, key = { it.id }) { tx ->
                         SwipeableTransactionCard(
@@ -331,10 +332,9 @@ fun OutboxContent(
                 1 -> LazyColumn(
                     state = queueList,
                     contentPadding = listPadding,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 stringResource(R.string.outbox_queue_hint),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -347,10 +347,11 @@ fun OutboxContent(
                         }
                     }
                     emptyStateItem(show = outbox.isEmpty(), icon = Icons.Filled.Schedule, title = R.string.outbox_queue_empty_title, body = R.string.outbox_queue_empty_body)
-                    items(outbox, key = { it.transactionId }) { queued ->
+                    groupedItems(outbox, key = { it.transactionId }) { queued, position ->
                         val tx = txById[queued.transactionId]
                         CardListItem(
-                            modifier = Modifier.animateItem().focusHighlight(queued.transactionId == highlightedId),
+                            modifier = Modifier.animateItem().focusHighlight(queued.transactionId == highlightedId).groupGap(position),
+                            position = position,
                             onClick = tx?.let { t -> { openedId = t.id } },
                             leading = {
                                 Icon(
@@ -387,12 +388,12 @@ fun OutboxContent(
                 else -> LazyColumn(
                     state = sentList,
                     contentPadding = listPadding,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    emptyStateItem(show = sent.isEmpty(), icon = Icons.Filled.History, title = R.string.outbox_sent_empty_title, body = R.string.outbox_sent_empty_body)
+                    if (!state.loaded) skeletonRows()
+                    emptyStateItem(show = state.loaded && sent.isEmpty(), icon = Icons.Filled.History, title = R.string.outbox_sent_empty_title, body = R.string.outbox_sent_empty_body)
                     groupByDay(sent) { it.sentAt ?: it.occurredAt }.forEach { (day, group) ->
                         stickyHeader(key = "sent-$day") { DayHeader(day) }
-                        items(group, key = { it.id }) { tx ->
+                        groupedItems(group, key = { it.id }) { tx, position ->
                             val chosen = selection
                             val pick: @Composable () -> Unit = {
                                 Checkbox(checked = chosen?.contains(tx.id) == true, onCheckedChange = null)
@@ -400,9 +401,11 @@ fun OutboxContent(
                             SwipeDeleteBox(
                                 enabled = chosen == null,
                                 onDelete = { deleting = listOf(tx) },
-                                modifier = Modifier.animateItem().focusHighlight(tx.id == highlightedId),
+                                modifier = Modifier.animateItem().focusHighlight(tx.id == highlightedId).groupGap(position),
+                                shape = groupShapeOf(position),
                             ) {
                             CardListItem(
+                                position = position,
                                 onClick = {
                                     if (chosen != null) {
                                         selection = if (tx.id in chosen) chosen - tx.id else chosen + tx.id
@@ -437,6 +440,15 @@ fun OutboxContent(
                 }
             }
         }
+    }
+}
+
+/** A tab's name, with its count as a badge when it is not zero. */
+@Composable
+private fun TabLabel(label: String, count: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, maxLines = 1)
+        if (count > 0) Badge { Text(count.toString()) }
     }
 }
 
@@ -481,6 +493,13 @@ private fun SwipeableTransactionCard(
         },
     )
     val scheme = MaterialTheme.colorScheme
+    // A short tick when the drag passes the point where a release would approve or reject the transaction.
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(state.targetValue) {
+        if (state.targetValue != SwipeToDismissBoxValue.Settled) {
+            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+        }
+    }
     SwipeToDismissBox(
         state = state,
         modifier = modifier.fillMaxWidth(),

@@ -1,6 +1,15 @@
 package com.example.bankingconnector.ui.apps
 
 import com.example.bankingconnector.ui.components.CardListItem
+import com.example.bankingconnector.ui.components.GroupPosition
+import com.example.bankingconnector.ui.components.groupedItems
+import com.example.bankingconnector.ui.components.groupGap
+import com.example.bankingconnector.ui.components.EmptyState
+import com.example.bankingconnector.ui.components.MutedText
+import androidx.compose.material3.FilterChip
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -101,13 +110,15 @@ fun AppsContent(
 ) {
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
-    var showAll by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(AppFilter.MONITORED) }
     var accountFor by remember { mutableStateOf<MonitoredApp?>(null) }
     // The preset whose import the user is confirming, if any.
     var presetFor by remember { mutableStateOf<BankPreset?>(null) }
-    // A search needs the installed list, so it is read as soon as the search has text.
-    val hasQuery = query.isNotBlank()
-    LaunchedEffect(hasQuery) { if (hasQuery) onLoadInstalled() }
+    // The package shown by a long press, for the details dialog.
+    var detailFor by remember { mutableStateOf<String?>(null) }
+    // The other filters and a search need the installed list, so it is read as soon as one of them is in use.
+    val needsInstalled = query.isNotBlank() || filter != AppFilter.MONITORED
+    LaunchedEffect(needsInstalled) { if (needsInstalled) onLoadInstalled() }
 
     val monitored = state.monitored
     val installed = state.installed
@@ -120,8 +131,10 @@ fun AppsContent(
     val available = installed.orEmpty()
         .filter { it.packageName !in selectedPkgs }
         .filter { it.label.contains(query, ignoreCase = true) }
-    // Searching opens the list too, so a match is never hidden behind the toggle.
-    val showAvailable = showAll || query.isNotBlank()
+        // Suggested apps are the known banking and payment apps among those installed.
+        .filter { filter != AppFilter.SUGGESTED || BankPresets.forPackage(it.packageName) != null }
+    val showMonitored = filter != AppFilter.SUGGESTED
+    val showAvailable = filter != AppFilter.MONITORED
 
     accountFor?.let { app ->
         AccountSheet(
@@ -147,6 +160,15 @@ fun AppsContent(
         )
     }
 
+    detailFor?.let { pkg ->
+        AlertDialog(
+            onDismissRequest = { detailFor = null },
+            title = { Text(stringResource(R.string.apps_package_title)) },
+            text = { Text(pkg, style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = { detailFor = null }) { Text(stringResource(R.string.action_close)) } },
+        )
+    }
+
     TopLevelScaffold(
         title = stringResource(R.string.tab_apps),
         floatingActionButton = {
@@ -160,71 +182,106 @@ fun AppsContent(
             )
         },
     ) { padding ->
-        LazyColumn(
-            contentPadding = listContentPadding(padding),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        LazyColumn(contentPadding = listContentPadding(padding)) {
             item {
                 Text(
                     stringResource(R.string.apps_intro),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
+            item { AppFilterChips(selected = filter, onSelect = { filter = it }) }
 
-            if (selected.isNotEmpty()) {
-                item { SectionTitle(stringResource(R.string.apps_monitored, selected.size)) }
-                items(selected, key = { "sel-${it.packageName}" }) { m ->
-                    MonitoredAppRow(
-                        app = m,
-                        accountName = if (m.accountId == null) null else accounts.nameOf(m.accountId),
-                        defaultName = accounts.nameOf(defaultAccountId),
-                        showAccount = state.requiresAccount || accounts.isNotEmpty(),
-                        hasAccounts = accounts.isNotEmpty(),
-                        onToggle = { onSetEnabled(InstalledApp(m.packageName, m.label), false) },
-                        onOpenAccount = { accountFor = m },
-                        preset = BankPresets.forPackage(m.packageName),
-                        onImportPreset = { presetFor = it },
-                        modifier = Modifier.animateItem(),
-                    )
-                }
-            }
-
-            item { SectionTitle(stringResource(R.string.apps_add)) }
-            item {
-                val loaded = installed
-                when {
-                    loaded != null -> TextButton(onClick = { showAll = !showAll }) {
-                        Text(
-                            if (showAvailable && query.isBlank()) stringResource(R.string.apps_hide_installed)
-                            else stringResource(R.string.apps_show_installed, available.size),
+            if (showMonitored) {
+                if (selected.isNotEmpty()) {
+                    item { SectionTitle(stringResource(R.string.apps_monitored, selected.size)) }
+                    groupedItems(selected, key = { "sel-${it.packageName}" }) { m, position ->
+                        MonitoredAppRow(
+                            app = m,
+                            position = position,
+                            accountName = if (m.accountId == null) null else accounts.nameOf(m.accountId),
+                            defaultName = accounts.nameOf(defaultAccountId),
+                            showAccount = state.requiresAccount || accounts.isNotEmpty(),
+                            hasAccounts = accounts.isNotEmpty(),
+                            onToggle = { onSetEnabled(InstalledApp(m.packageName, m.label), false) },
+                            onOpenAccount = { accountFor = m },
+                            preset = BankPresets.forPackage(m.packageName),
+                            onImportPreset = { presetFor = it },
+                            onLongClick = { detailFor = m.packageName },
+                            modifier = Modifier.animateItem().groupGap(position),
                         )
                     }
-                    state.installedLoading || showAll || hasQuery -> Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    ) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.size(12.dp))
-                        Text(stringResource(R.string.apps_loading), style = MaterialTheme.typography.bodyMedium)
-                    }
-                    else -> TextButton(onClick = {
-                        showAll = true
-                        onLoadInstalled()
-                    }) {
-                        Text(stringResource(R.string.apps_show_installed_plain))
+                } else if (filter == AppFilter.MONITORED && query.isBlank()) {
+                    item {
+                        EmptyState(
+                            icon = Icons.Filled.Apps,
+                            title = stringResource(R.string.apps_monitored_empty_title),
+                            body = stringResource(R.string.apps_monitored_empty_body),
+                        )
                     }
                 }
             }
+
             if (showAvailable) {
-                items(available, key = { "avail-${it.packageName}" }) { app ->
-                    AvailableAppRow(
-                        app = app,
-                        onToggle = { onSetEnabled(app, true) },
-                        modifier = Modifier.animateItem(),
+                item {
+                    SectionTitle(
+                        stringResource(if (filter == AppFilter.SUGGESTED) R.string.apps_suggested else R.string.apps_add),
                     )
                 }
+                when {
+                    installed == null -> item {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                        ) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.size(12.dp))
+                            Text(stringResource(R.string.apps_loading), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    available.isEmpty() -> item {
+                        MutedText(
+                            stringResource(
+                                if (filter == AppFilter.SUGGESTED) R.string.apps_suggested_empty else R.string.apps_none_left,
+                            ),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                        )
+                    }
+                    else -> groupedItems(available, key = { "avail-${it.packageName}" }) { app, position ->
+                        AvailableAppRow(
+                            app = app,
+                            position = position,
+                            onToggle = { onSetEnabled(app, true) },
+                            onLongClick = { detailFor = app.packageName },
+                            modifier = Modifier.animateItem().groupGap(position),
+                        )
+                    }
+                }
             }
+        }
+    }
+}
+
+/** Which apps the list shows: the ones being read, the known banking apps not yet read, or every installed app. */
+private enum class AppFilter(@StringRes val labelRes: Int) {
+    MONITORED(R.string.apps_filter_monitored),
+    SUGGESTED(R.string.apps_filter_suggested),
+    ALL(R.string.apps_filter_all),
+}
+
+@Composable
+private fun AppFilterChips(selected: AppFilter, onSelect: (AppFilter) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AppFilter.entries.forEach { option ->
+            FilterChip(
+                selected = option == selected,
+                onClick = { onSelect(option) },
+                label = { Text(stringResource(option.labelRes)) },
+            )
         }
     }
 }
@@ -232,6 +289,7 @@ fun AppsContent(
 @Composable
 private fun MonitoredAppRow(
     app: MonitoredApp,
+    position: GroupPosition,
     accountName: String?,
     defaultName: String?,
     showAccount: Boolean,
@@ -241,21 +299,17 @@ private fun MonitoredAppRow(
     /** The bank's default rules, if a preset covers this app. Null shows no import action. */
     preset: BankPreset?,
     onImportPreset: (BankPreset) -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CardListItem(
         modifier = modifier,
-        leading = { AppIcon(app.packageName) },
+        position = position,
+        onLongClick = onLongClick,
+        leading = { AppIcon(app.packageName, size = 36.dp) },
         headline = { Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supporting = {
             Column {
-                Text(
-                    app.packageName,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 if (!showAccount) {
                     // The destination takes no account, so there is nothing to pick for this app.
                 } else if (!hasAccounts) {
@@ -318,20 +372,19 @@ private fun ImportPresetDialog(preset: BankPreset, onConfirm: () -> Unit, onDism
 }
 
 @Composable
-private fun AvailableAppRow(app: InstalledApp, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+private fun AvailableAppRow(
+    app: InstalledApp,
+    position: GroupPosition,
+    onToggle: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     CardListItem(
         modifier = modifier,
-        leading = { AppIcon(app.packageName) },
+        position = position,
+        onLongClick = onLongClick,
+        leading = { AppIcon(app.packageName, size = 36.dp) },
         headline = { Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supporting = {
-            Text(
-                app.packageName,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
         trailing = { Switch(checked = false, onCheckedChange = { onToggle() }) },
     )
 }

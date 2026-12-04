@@ -35,6 +35,8 @@ private const val ICON_SOURCE_LIMIT = 100
 
 /** What the Outbox shows: the three lists, their counts, and the names needed to label them. */
 data class OutboxUiState(
+    /** False until the first read of the stored transactions, so the lists can show placeholders meanwhile. */
+    val loaded: Boolean = false,
     /** Transactions waiting for review, without the ones swiped away and still inside their undo window. */
     val pending: List<TransactionRecord> = emptyList(),
     /** The app that produced each pending transaction, for its icon. */
@@ -116,6 +118,7 @@ class OutboxViewModel @Inject constructor(
     val uiState: StateFlow<OutboxUiState> = combine(ledger, lookups, linked) { l, k, txById ->
         val visible = l.pending.filter { it.id !in k.hidden }
         OutboxUiState(
+            loaded = true,
             pending = visible,
             // The app icon comes from the notification that made the transaction, or from its rule.
             appPackageByTx = visible.mapNotNull { tx ->
