@@ -8,12 +8,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -33,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,9 +46,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.MonitoredApp
 import com.example.moneymatterconnector.data.repository.InstalledApp
+import com.example.moneymatterconnector.domain.presets.BankPreset
+import com.example.moneymatterconnector.domain.presets.BankPresets
 import com.example.moneymatterconnector.net.Account
 import com.example.moneymatterconnector.ui.components.AppIcon
 import com.example.moneymatterconnector.ui.components.FloatingSearch
+import com.example.moneymatterconnector.ui.components.LocalSnackbarHostState
 import com.example.moneymatterconnector.ui.components.SectionTitle
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
 import com.example.moneymatterconnector.ui.components.listContentPadding
@@ -57,11 +65,22 @@ import com.example.moneymatterconnector.ui.components.nameOf
 @Composable
 fun AppsScreen(vm: AppsViewModel = hiltViewModel()) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val snackbar = LocalSnackbarHostState.current
+    val resources = LocalContext.current.resources
+    // Each finished preset import is reported once, as "Added X rules, Y already existed".
+    LaunchedEffect(vm) {
+        vm.presetImports.collect { result ->
+            snackbar.showSnackbar(
+                resources.getQuantityString(R.plurals.presets_import_result, result.added, result.added, result.skipped),
+            )
+        }
+    }
     AppsContent(
         state = state,
         onSetEnabled = vm::setEnabled,
         onSetAccount = vm::setAccount,
         onLoadInstalled = vm::loadInstalled,
+        onImportPreset = vm::importPreset,
     )
 }
 
@@ -77,11 +96,14 @@ fun AppsContent(
     onSetEnabled: (InstalledApp, Boolean) -> Unit,
     onSetAccount: (InstalledApp, String?) -> Unit,
     onLoadInstalled: () -> Unit,
+    onImportPreset: (BankPreset) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var showAll by rememberSaveable { mutableStateOf(false) }
     var accountFor by remember { mutableStateOf<MonitoredApp?>(null) }
+    // The preset whose import the user is confirming, if any.
+    var presetFor by remember { mutableStateOf<BankPreset?>(null) }
     // A search needs the installed list, so it is read as soon as the search has text.
     val hasQuery = query.isNotBlank()
     LaunchedEffect(hasQuery) { if (hasQuery) onLoadInstalled() }
@@ -110,6 +132,17 @@ fun AppsContent(
                 accountFor = null
             },
             onDismiss = { accountFor = null },
+        )
+    }
+
+    presetFor?.let { preset ->
+        ImportPresetDialog(
+            preset = preset,
+            onConfirm = {
+                onImportPreset(preset)
+                presetFor = null
+            },
+            onDismiss = { presetFor = null },
         )
     }
 
@@ -148,6 +181,8 @@ fun AppsContent(
                         hasAccounts = accounts.isNotEmpty(),
                         onToggle = { onSetEnabled(InstalledApp(m.packageName, m.label), false) },
                         onOpenAccount = { accountFor = m },
+                        preset = BankPresets.forPackage(m.packageName),
+                        onImportPreset = { presetFor = it },
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -201,6 +236,9 @@ private fun MonitoredAppRow(
     hasAccounts: Boolean,
     onToggle: () -> Unit,
     onOpenAccount: () -> Unit,
+    /** The bank's default rules, if a preset covers this app. Null shows no import action. */
+    preset: BankPreset?,
+    onImportPreset: (BankPreset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CardListItem(
@@ -239,9 +277,41 @@ private fun MonitoredAppRow(
                         )
                     }
                 }
+                if (preset != null) {
+                    TextButton(
+                        onClick = { onImportPreset(preset) },
+                        contentPadding = PaddingValues(horizontal = 0.dp),
+                    ) {
+                        Text(stringResource(R.string.presets_import_action, preset.rules.size))
+                    }
+                }
             }
         },
         trailing = { Switch(checked = true, onCheckedChange = { onToggle() }) },
+    )
+}
+
+/** Lists the rules a preset would add, and asks before adding them. */
+@Composable
+private fun ImportPresetDialog(preset: BankPreset, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.presets_confirm_title, preset.displayName)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.presets_confirm_body), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
+                preset.rules.forEach { rule ->
+                    Text(
+                        rule.description,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.presets_confirm_action)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 

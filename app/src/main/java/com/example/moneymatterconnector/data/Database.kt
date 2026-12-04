@@ -250,6 +250,10 @@ interface RuleDao {
     @Query(RULE_SELECT + " WHERE p.packageName = :pkg AND p.enabled = 1 ORDER BY p.id")
     suspend fun enabledFor(pkg: String, destination: DestinationType): List<ParseRule>
 
+    /** The patterns of every rule for [pkg], enabled or not. Used to skip rules that already exist. */
+    @Query("SELECT pattern FROM parse_rule WHERE packageName = :pkg")
+    suspend fun patternsFor(pkg: String): List<String>
+
     @Query(RULE_SELECT + " ORDER BY p.packageName, p.id")
     fun all(destination: DestinationType): Flow<List<ParseRule>>
 
