@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="firefly_field_url">Firefly III address</string>
+    <string name="firefly_hint_url">The address of your Firefly III server, for example https://firefly.example.com. Test connection lists your asset accounts and categories.</string>
+    <string name="firefly_field_token">Personal access token</string>
+    <string name="firefly_hint_token">Create one in Firefly III under your profile, in the OAuth section. It is stored on this phone only.</string>
+</resources>
