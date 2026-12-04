@@ -11,7 +11,10 @@ import com.example.moneymatterconnector.destination.DestinationRegistry
 import com.example.moneymatterconnector.destination.DestinationText
 import com.example.moneymatterconnector.destination.DestinationType
 import com.example.moneymatterconnector.destination.FieldKind
+import com.example.moneymatterconnector.destination.Catalog
 import com.example.moneymatterconnector.destination.moneymatter.MoneyMatterProvider
+import com.example.moneymatterconnector.destination.webhook.WebhookProvider
+import com.example.moneymatterconnector.net.Account
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -159,6 +162,45 @@ class DestinationSettingsViewModelTest {
 
         vm.removeListItem("accounts", "Bank")
         assertEquals("Cash", vm.uiState.value.values["accounts"])
+    }
+
+    @Test
+    fun savingALocalListDestinationRefreshesItsPickersWithoutTestConnection() {
+        val webhook = DestinationType.WEBHOOK
+        val webhookRegistry = DestinationRegistry(mapOf(webhook to WebhookProvider()), settings)
+        val vm = DestinationSettingsViewModel(
+            savedStateHandle = SavedStateHandle(mapOf(DestinationSettingsViewModel.ARG_TYPE to webhook.name)),
+            settings = settings,
+            registry = webhookRegistry,
+            catalog = CatalogRepository(settings, webhookRegistry),
+            status = DestinationStatusRepository(webhookRegistry),
+            text = text,
+        )
+        vm.onValueChange(WebhookProvider.KEY_URL, "https://example.test/hook")
+        vm.addListItem(WebhookProvider.KEY_ACCOUNTS, "Bank")
+        vm.addListItem(WebhookProvider.KEY_ACCOUNTS, "Cash")
+        vm.addListItem(WebhookProvider.KEY_CATEGORIES, "Food")
+
+        vm.save()
+
+        val catalog = settings.catalog(webhook)
+        assertEquals(listOf("Bank", "Cash"), catalog.accounts.map { it.id })
+        assertEquals(listOf("Bank", "Cash"), catalog.accounts.map { it.name })
+        assertEquals(listOf("Food"), catalog.categories.map { it.id })
+    }
+
+    @Test
+    fun savingARemoteDestinationKeepsItsFetchedCatalog() {
+        val fetched = Catalog(accounts = listOf(Account("acc-1", "Checking")))
+        settings.saveCatalog(DestinationType.MONEYMATTER, fetched)
+        val vm = viewModel(DestinationType.MONEYMATTER)
+        vm.onValueChange(MoneyMatterProvider.KEY_URL, "http://example.test")
+        vm.onValueChange(MoneyMatterProvider.KEY_EMAIL, "user@example.com")
+        vm.onValueChange(MoneyMatterProvider.KEY_PASSWORD, "not-a-real-password")
+
+        vm.save()
+
+        assertEquals(fetched, settings.catalog(DestinationType.MONEYMATTER))
     }
 
     @Test

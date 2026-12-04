@@ -164,8 +164,12 @@ class DestinationSettingsViewModel @Inject constructor(
     private fun persist(): Map<String, String> {
         val f = form.value
         val normalized = normalizeConfigValues(f.fields, f.values)
-        if (provider == null) return normalized
+        val p = provider ?: return normalized
         settings.saveConfig(type, normalized)
+        // A destination with no remote catalog has nothing to fetch, so its saved lists are the catalog now.
+        if (!p.capabilities.remoteAccounts && !p.capabilities.remoteCategories) {
+            settings.saveCatalog(type, p.localCatalog(normalized))
+        }
         form.update {
             it.copy(
                 values = normalized,

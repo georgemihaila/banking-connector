@@ -6,5 +6,5 @@
     <string name="webhook_hint_secret">When set, each request has an X-Signature header: sha256= followed by the HMAC-SHA256 of the body.</string>
     <string name="webhook_field_accounts">Accounts</string>
     <string name="webhook_field_categories">Categories</string>
-    <string name="webhook_hint_lists">Names you add here are sent as accountId and categoryId. Test connection to refresh the choices in the app.</string>
+    <string name="webhook_hint_lists">Names you add here are sent as accountId and categoryId. Save to refresh the choices in the app.</string>
 </resources>

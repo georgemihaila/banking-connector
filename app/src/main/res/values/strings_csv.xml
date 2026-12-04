@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="csv_field_file">CSV file</string>
+    <string name="csv_hint_file">Each transaction is added as a row at the end of this file. Save after choosing. An empty file gets a header line first.</string>
+    <string name="csv_choose_file">Choose file</string>
+    <string name="csv_change_file">Choose another file</string>
+    <string name="csv_no_file">No file chosen yet.</string>
+    <string name="csv_field_accounts">Accounts</string>
+    <string name="csv_field_categories">Categories</string>
+    <string name="csv_hint_lists">Names you add here are written to the account and category columns. Save to refresh the choices in the app.</string>
+</resources>

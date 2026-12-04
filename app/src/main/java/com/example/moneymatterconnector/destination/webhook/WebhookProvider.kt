@@ -2,6 +2,7 @@ package com.example.moneymatterconnector.destination.webhook
 
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.destination.Capabilities
+import com.example.moneymatterconnector.destination.Catalog
 import com.example.moneymatterconnector.destination.ConfigField
 import com.example.moneymatterconnector.destination.Destination
 import com.example.moneymatterconnector.destination.DestinationMemo
@@ -9,6 +10,8 @@ import com.example.moneymatterconnector.destination.DestinationProvider
 import com.example.moneymatterconnector.destination.DestinationType
 import com.example.moneymatterconnector.destination.FieldKind
 import com.example.moneymatterconnector.destination.LocalList
+import com.example.moneymatterconnector.net.Account
+import com.example.moneymatterconnector.net.Category
 import javax.inject.Inject
 
 /** Describes the webhook destination: an address, an optional signing secret, and the account and category names. */
@@ -49,6 +52,11 @@ class WebhookProvider @Inject constructor() : DestinationProvider {
         // Names are the ids here, so a repeated name would give two rows with the same id.
         accounts = LocalList.decode(values[KEY_ACCOUNTS]).distinct(),
         categories = LocalList.decode(values[KEY_CATEGORIES]).distinct(),
+    )
+
+    override fun localCatalog(values: Map<String, String>): Catalog = Catalog(
+        accounts = LocalList.decode(values[KEY_ACCOUNTS]).distinct().map { Account(it, it) },
+        categories = LocalList.decode(values[KEY_CATEGORIES]).distinct().map { Category(it, it) },
     )
 
     companion object {
