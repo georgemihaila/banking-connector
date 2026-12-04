@@ -3,8 +3,11 @@ package com.example.moneymatterconnector.ui.settings
 import com.example.moneymatterconnector.ui.components.CardListItem
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -147,6 +150,7 @@ fun SettingsContent(
             label = stringResource(R.string.settings_dedup_label),
             initial = state.dedupMinutes.toString(),
             keyboardType = KeyboardType.Number,
+            supporting = stringResource(R.string.settings_dedup_hint),
             onConfirm = {
                 onSetDedupMinutes(it.filter(Char::isDigit).toIntOrNull() ?: 5)
                 dialog = null
@@ -331,19 +335,26 @@ private fun TextInputDialog(
     keyboardType: KeyboardType,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    supporting: String? = null,
 ) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text(label) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            )
+            Column {
+                if (supporting != null) {
+                    Text(supporting, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(12.dp))
+                }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(label) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                )
+            }
         },
         confirmButton = { TextButton(onClick = { onConfirm(text.trim()) }) { Text(stringResource(R.string.action_save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },

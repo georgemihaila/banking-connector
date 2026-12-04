@@ -169,6 +169,7 @@
     <string name="settings_claude_prompt_reset">Reset to default</string>
     <string name="settings_currency">Default currency</string>
     <string name="settings_dedup_label">Duplicate window (minutes)</string>
+    <string name="settings_dedup_hint">A payment with the same amount and currency as a transaction recorded within this many minutes before or after it is skipped as a duplicate, provided the account and card match when both are known. An emptied box uses 5 minutes.</string>
     <string name="settings_default_account">Default account</string>
     <string name="settings_dialog_currency">Default currency</string>
     <string name="settings_dialog_dedup">Duplicate window</string>
