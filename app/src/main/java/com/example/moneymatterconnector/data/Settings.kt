@@ -16,6 +16,8 @@ import com.example.moneymatterconnector.destination.DestinationType
 import com.example.moneymatterconnector.destination.LegacyMigration
 import com.example.moneymatterconnector.destination.newInstallId
 import com.example.moneymatterconnector.net.ClaudePrompts
+import com.example.moneymatterconnector.security.AppLockMode
+import com.example.moneymatterconnector.security.LockGrace
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -85,6 +87,17 @@ class Settings(context: Context) : DestinationSettings {
 
     /** Time (ms) the listener last connected to the system. */
     var lastConnectedAt: Long by long(KEY_LAST_CONNECTED)
+
+    /** App lock settings. The PIN is kept only as a salted hash, see [com.example.moneymatterconnector.security.PinHasher]. */
+    var appLockMode: AppLockMode by enumPref(KEY_APP_LOCK_MODE, AppLockMode.OFF)
+    var appLockGrace: LockGrace by enumPref(KEY_APP_LOCK_GRACE, LockGrace.THIRTY_SECONDS)
+
+    /** The PIN record, or an empty string when no PIN is set. */
+    var appLockPinRecord: String by string(KEY_APP_LOCK_PIN)
+    var appLockFailedAttempts: Int by int(KEY_APP_LOCK_FAILURES, 0)
+
+    /** Time (ms) until which PIN entry is refused after too many wrong PINs. 0 when there is no lockout. */
+    var appLockLockedUntil: Long by long(KEY_APP_LOCK_LOCKED_UNTIL)
 
     val hasClaude: Boolean get() = claudeKey.isNotBlank()
 
@@ -275,5 +288,10 @@ class Settings(context: Context) : DestinationSettings {
         private const val KEY_LAST_CAPTURED = "last_captured"
         private const val KEY_LAST_CONNECTED = "last_connected"
         private const val KEY_INSTALL_ID = "install_id"
+        private const val KEY_APP_LOCK_MODE = "app_lock_mode"
+        private const val KEY_APP_LOCK_GRACE = "app_lock_grace"
+        private const val KEY_APP_LOCK_PIN = "app_lock_pin"
+        private const val KEY_APP_LOCK_FAILURES = "app_lock_failures"
+        private const val KEY_APP_LOCK_LOCKED_UNTIL = "app_lock_locked_until"
     }
 }
