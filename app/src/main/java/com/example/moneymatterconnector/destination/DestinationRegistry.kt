@@ -17,8 +17,7 @@ class DestinationRegistry @Inject constructor(
     /** True when every required field of [type] has a value. */
     fun isConfigured(type: DestinationType): Boolean {
         val provider = providers[type] ?: return false
-        val values = settings.config(type)
-        return provider.fields.filter { it.required }.all { !values[it.key].isNullOrBlank() }
+        return missingRequiredFields(provider.fields, settings.config(type)).isEmpty()
     }
 
     /** The destination built from its saved settings, or null when it is not set up. */

@@ -1,6 +1,5 @@
 package com.example.moneymatterconnector.destination.moneymatter
 
-import com.example.moneymatterconnector.destination.Capabilities
 import com.example.moneymatterconnector.destination.Catalog
 import com.example.moneymatterconnector.destination.Destination
 import com.example.moneymatterconnector.destination.DestinationMemo
@@ -20,12 +19,7 @@ class MoneyMatterDestination(
 
     override val type: DestinationType = DestinationType.MONEYMATTER
 
-    override val capabilities = Capabilities(
-        remoteAccounts = true,
-        remoteCategories = true,
-        requiresAccount = true,
-        supportsLocation = true,
-    )
+    override val capabilities = MoneyMatterProvider.CAPABILITIES
 
     /** Signs in, then reads the accounts and categories. */
     override suspend fun connect(): Catalog {

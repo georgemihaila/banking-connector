@@ -25,6 +25,12 @@ interface DestinationSettings {
     /** Saves the form values. Facts remembered by the destination are forgotten, since they belonged to the old values. */
     fun saveConfig(type: DestinationType, values: Map<String, String>)
 
+    /**
+     * Deletes the saved form values and the facts remembered for the destination. The catalog and the default
+     * account are kept, so the picks come back when the values are entered again.
+     */
+    fun clearConfig(type: DestinationType)
+
     /** The catalog from the last successful connection. */
     fun catalog(type: DestinationType): Catalog
     fun saveCatalog(type: DestinationType, catalog: Catalog)

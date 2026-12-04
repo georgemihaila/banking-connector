@@ -12,9 +12,15 @@ import com.example.moneymatterconnector.data.RuleTarget
 import com.example.moneymatterconnector.data.TransactionDao
 import com.example.moneymatterconnector.data.TransactionRecord
 import com.example.moneymatterconnector.data.TxState
+import com.example.moneymatterconnector.destination.Capabilities
 import com.example.moneymatterconnector.destination.Catalog
+import com.example.moneymatterconnector.destination.ConfigField
+import com.example.moneymatterconnector.destination.Destination
+import com.example.moneymatterconnector.destination.DestinationMemo
+import com.example.moneymatterconnector.destination.DestinationProvider
 import com.example.moneymatterconnector.destination.DestinationSettings
 import com.example.moneymatterconnector.destination.DestinationType
+import com.example.moneymatterconnector.destination.OutgoingTransaction
 import com.example.moneymatterconnector.pipeline.NotificationHandler
 import com.example.moneymatterconnector.work.SendScheduler
 import kotlinx.coroutines.flow.Flow
@@ -209,6 +215,11 @@ class FakeDestinationSettings : DestinationSettings {
         memos.keys.removeAll { it.first == type }
     }
 
+    override fun clearConfig(type: DestinationType) {
+        configs.remove(type)
+        memos.keys.removeAll { it.first == type }
+    }
+
     override fun catalog(type: DestinationType): Catalog = catalogs[type] ?: Catalog.EMPTY
 
     override fun saveCatalog(type: DestinationType, catalog: Catalog) {
@@ -225,5 +236,27 @@ class FakeDestinationSettings : DestinationSettings {
 
     override fun setMemoValue(type: DestinationType, key: String, value: String?) {
         if (value == null) memos.remove(type to key) else memos[type to key] = value
+    }
+}
+
+/**
+ * A provider for tests. Its destination reaches no network: it connects to an empty catalog and sends nothing,
+ * so a test can save and switch destinations without any request going out.
+ */
+class FakeProvider(
+    override val type: DestinationType,
+    override val fields: List<ConfigField>,
+    override val capabilities: Capabilities = Capabilities(
+        remoteAccounts = false,
+        remoteCategories = false,
+        requiresAccount = false,
+        supportsLocation = false,
+    ),
+) : DestinationProvider {
+    override fun create(values: Map<String, String>, memo: DestinationMemo): Destination = object : Destination {
+        override val type = this@FakeProvider.type
+        override val capabilities = this@FakeProvider.capabilities
+        override suspend fun connect(): Catalog = Catalog.EMPTY
+        override suspend fun send(tx: OutgoingTransaction): String? = null
     }
 }

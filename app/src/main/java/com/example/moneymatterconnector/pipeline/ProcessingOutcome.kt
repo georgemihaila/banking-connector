@@ -63,11 +63,12 @@ object Outcomes {
     fun failed(text: String): Outcome = Outcome(OutcomeKind.FAILED, "Could not record", text)
 
     /**
-     * The transaction is saved but could not be sent to [destinationName] yet. It is retried in the background.
+     * The transaction is saved but could not be sent yet. [title] names the destination and is built from the
+     * string resources by the caller. The transaction is retried in the background.
      */
-    fun sendFailed(transaction: TransactionRecord, destinationName: String, reason: String): Outcome = Outcome(
+    fun sendFailed(transaction: TransactionRecord, title: String, reason: String): Outcome = Outcome(
         OutcomeKind.FAILED,
-        "Not sent to $destinationName",
+        title,
         "${describe(transaction)}. $reason Will retry.",
     )
 

@@ -18,7 +18,12 @@ import kotlinx.serialization.Serializable
 /** Add flow when [ruleId] is null; otherwise edits that rule. */
 @Serializable data class RuleEditorRoute(val ruleId: Long? = null)
 
-@Serializable data object SettingsServerRoute
+/** The list of destinations, with the active one chosen. */
+@Serializable data object DestinationsRoute
+
+/** One destination's settings. [type] is the name of a [com.example.moneymatterconnector.destination.DestinationType]. */
+@Serializable data class DestinationSettingsRoute(val type: String)
+
 @Serializable data object SettingsClaudeRoute
 @Serializable data object SimulateRoute
 

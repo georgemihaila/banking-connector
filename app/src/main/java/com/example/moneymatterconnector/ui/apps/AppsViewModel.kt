@@ -22,6 +22,8 @@ data class AppsUiState(
     val installed: List<InstalledApp>? = null,
     val accounts: List<Account> = emptyList(),
     val defaultAccountId: String? = null,
+    /** False for a destination that takes no account, such as a CSV file. The account choice is then hidden. */
+    val requiresAccount: Boolean = true,
 )
 
 @HiltViewModel
@@ -38,6 +40,7 @@ class AppsViewModel @Inject constructor(
             installed = installedApps,
             accounts = s.accounts,
             defaultAccountId = s.defaultAccountId,
+            requiresAccount = s.activeRequiresAccount,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppsUiState())
 

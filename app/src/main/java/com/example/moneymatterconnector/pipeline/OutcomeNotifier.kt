@@ -14,6 +14,7 @@ import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.AppDatabase
 import com.example.moneymatterconnector.MainActivity
 import com.example.moneymatterconnector.data.TransactionRecord
+import com.example.moneymatterconnector.destination.DestinationText
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,10 +31,15 @@ import javax.inject.Singleton
 class OutcomeNotifier @Inject constructor(
     private val db: AppDatabase,
     @param:ApplicationContext private val context: Context,
+    private val text: DestinationText,
 ) : SendFailureNotices {
 
-    override fun showSendFailed(tx: TransactionRecord, destinationName: String, reason: String) =
-        show(TAG_SEND, tx.id, Outcomes.sendFailed(tx, destinationName, reason), openNotificationId = tx.notificationId)
+    override fun showSendFailed(tx: TransactionRecord, destinationName: String, reason: String) = show(
+        TAG_SEND,
+        tx.id,
+        Outcomes.sendFailed(tx, text.format(R.string.outcome_not_sent_title, destinationName), reason),
+        openNotificationId = tx.notificationId,
+    )
 
     override fun clearSendFailed(txId: Long) = cancel(TAG_SEND, txId)
 

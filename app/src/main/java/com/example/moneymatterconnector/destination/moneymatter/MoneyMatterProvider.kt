@@ -5,6 +5,7 @@ import com.example.moneymatterconnector.destination.ConfigField
 import com.example.moneymatterconnector.destination.Destination
 import com.example.moneymatterconnector.destination.DestinationMemo
 import com.example.moneymatterconnector.destination.DestinationProvider
+import com.example.moneymatterconnector.destination.Capabilities
 import com.example.moneymatterconnector.destination.DestinationType
 import com.example.moneymatterconnector.destination.FieldKind
 import javax.inject.Inject
@@ -13,6 +14,8 @@ import javax.inject.Inject
 class MoneyMatterProvider @Inject constructor() : DestinationProvider {
 
     override val type = DestinationType.MONEYMATTER
+
+    override val capabilities = CAPABILITIES
 
     override val fields = listOf(
         ConfigField(KEY_URL, R.string.moneymatter_field_url, FieldKind.URL, hintRes = R.string.moneymatter_hint_url),
@@ -28,6 +31,14 @@ class MoneyMatterProvider @Inject constructor() : DestinationProvider {
     )
 
     companion object {
+        /** The MoneyMatter server lists accounts and categories and needs an account for every transaction. */
+        val CAPABILITIES = Capabilities(
+            remoteAccounts = true,
+            remoteCategories = true,
+            requiresAccount = true,
+            supportsLocation = true,
+        )
+
         const val KEY_URL = "url"
         const val KEY_EMAIL = "email"
         const val KEY_PASSWORD = "password"
