@@ -37,7 +37,7 @@ object Outcomes {
                 transaction.state == TxState.PENDING_REVIEW -> Outcome(
                     OutcomeKind.PENDING_APPROVAL,
                     "Pending approval",
-                    "${describe(transaction)}. Approve or reject it here or in the Inbox.",
+                    "${describe(transaction)}. Approve or reject it here or in the Outbox.",
                     approvalId = transaction.id,
                 )
                 transaction.state == TxState.REJECTED -> Outcome(
@@ -54,7 +54,7 @@ object Outcomes {
             }
             NotifStatus.DUPLICATE -> Outcome(OutcomeKind.SKIPPED, "Duplicate, not recorded", note.orEmpty())
             NotifStatus.IGNORED -> Outcome(OutcomeKind.SKIPPED, "Ignored", note.orEmpty())
-            NotifStatus.UNCLASSIFIED -> failed(note ?: "It needs your attention in the Inbox.")
+            NotifStatus.UNCLASSIFIED -> failed(note ?: "It needs your attention in the Outbox.")
             NotifStatus.NEW -> failed("Processing did not finish.")
         }
     }

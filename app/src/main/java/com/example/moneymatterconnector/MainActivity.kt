@@ -12,7 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -53,12 +53,12 @@ import com.example.moneymatterconnector.ui.components.LocalSnackbarHostState
 import com.example.moneymatterconnector.ui.destinations.DestinationSettingsScreen
 import com.example.moneymatterconnector.ui.destinations.DestinationsScreen
 import com.example.moneymatterconnector.ui.home.HomeScreen
-import com.example.moneymatterconnector.ui.inbox.InboxScreen
+import com.example.moneymatterconnector.ui.outbox.OutboxScreen
 import com.example.moneymatterconnector.ui.navigation.AppsRoute
 import com.example.moneymatterconnector.ui.navigation.DestinationSettingsRoute
 import com.example.moneymatterconnector.ui.navigation.DestinationsRoute
 import com.example.moneymatterconnector.ui.navigation.HomeRoute
-import com.example.moneymatterconnector.ui.navigation.InboxRoute
+import com.example.moneymatterconnector.ui.navigation.OutboxRoute
 import com.example.moneymatterconnector.ui.navigation.RuleEditorRoute
 import com.example.moneymatterconnector.ui.navigation.RulesRoute
 import com.example.moneymatterconnector.ui.navigation.SettingsClaudeRoute
@@ -152,7 +152,7 @@ fun MoneymatterConnectorApp(
                         selected = tab == currentTab,
                         onClick = { nav.openTopLevel(tab) },
                         icon = {
-                            if (tab == TopLevelDestination.INBOX && pendingCount > 0) {
+                            if (tab == TopLevelDestination.OUTBOX && pendingCount > 0) {
                                 BadgedBox(badge = { Badge { Text(pendingCount.toString()) } }) {
                                     Icon(tab.icon, contentDescription = null)
                                 }
@@ -173,12 +173,12 @@ fun MoneymatterConnectorApp(
             NavHost(navController = nav, startDestination = HomeRoute()) {
                 composable<HomeRoute> { entry ->
                     HomeScreen(
-                        onOpenInbox = { nav.openTopLevel(TopLevelDestination.INBOX) },
+                        onOpenOutbox = { nav.openTopLevel(TopLevelDestination.OUTBOX) },
                         focusNotificationId = entry.toRoute<HomeRoute>().notificationId,
                     )
                 }
-                composable<InboxRoute> { entry ->
-                    InboxScreen(focusTransactionId = entry.toRoute<InboxRoute>().transactionId)
+                composable<OutboxRoute> { entry ->
+                    OutboxScreen(focusTransactionId = entry.toRoute<OutboxRoute>().transactionId)
                 }
                 composable<AppsRoute> { AppsScreen() }
                 composable<RulesRoute> {
@@ -218,7 +218,7 @@ enum class TopLevelDestination(
     val route: KClass<*>,
 ) {
     HOME(R.string.tab_home, Icons.Filled.Home, HomeRoute::class),
-    INBOX(R.string.tab_inbox, Icons.Filled.Inbox, InboxRoute::class),
+    OUTBOX(R.string.tab_outbox, Icons.Filled.Outbox, OutboxRoute::class),
     APPS(R.string.tab_apps, Icons.Filled.Apps, AppsRoute::class),
     RULES(R.string.tab_rules, Icons.AutoMirrored.Filled.Rule, RulesRoute::class),
     SETTINGS(R.string.tab_settings, Icons.Filled.Settings, SettingsRoute::class),
@@ -233,7 +233,7 @@ private fun NavHostController.openTopLevel(tab: TopLevelDestination) {
     }
     when (tab) {
         TopLevelDestination.HOME -> navigate(HomeRoute(), options)
-        TopLevelDestination.INBOX -> navigate(InboxRoute(), options)
+        TopLevelDestination.OUTBOX -> navigate(OutboxRoute(), options)
         TopLevelDestination.APPS -> navigate(AppsRoute, options)
         TopLevelDestination.RULES -> navigate(RulesRoute, options)
         TopLevelDestination.SETTINGS -> navigate(SettingsRoute, options)
@@ -250,7 +250,7 @@ private fun NavHostController.openTarget(target: OpenTarget) {
         launchSingleTop = true
     }
     when (target) {
-        is OpenTarget.Inbox -> navigate(InboxRoute(transactionId = target.transactionId), options)
+        is OpenTarget.Outbox -> navigate(OutboxRoute(transactionId = target.transactionId), options)
         is OpenTarget.Home -> navigate(HomeRoute(notificationId = target.notificationId), options)
     }
 }

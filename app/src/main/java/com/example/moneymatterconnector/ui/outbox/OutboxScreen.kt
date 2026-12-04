@@ -1,4 +1,4 @@
-package com.example.moneymatterconnector.ui.inbox
+package com.example.moneymatterconnector.ui.outbox
 
 import com.example.moneymatterconnector.ui.components.emptyStateItem
 import com.example.moneymatterconnector.ui.components.merchantLabel
@@ -79,9 +79,9 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun InboxScreen(vm: InboxViewModel = hiltViewModel(), focusTransactionId: Long? = null) {
+fun OutboxScreen(vm: OutboxViewModel = hiltViewModel(), focusTransactionId: Long? = null) {
     val state by vm.uiState.collectAsStateWithLifecycle()
-    InboxContent(
+    OutboxContent(
         state = state,
         focusTransactionId = focusTransactionId,
         onApprove = vm::onApprove,
@@ -90,14 +90,15 @@ fun InboxScreen(vm: InboxViewModel = hiltViewModel(), focusTransactionId: Long? 
         onSwipe = vm::onSwipe,
         onUndo = vm::onUndo,
         onSetCategory = vm::onSetCategory,
+        loadDetails = vm::recordDetails,
     )
 }
 
-/** The stateless Inbox: its lists come from [state]; decisions are reported through the callbacks. */
+/** The stateless Outbox: its lists come from [state]; decisions are reported through the callbacks. */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun InboxContent(
-    state: InboxUiState,
+fun OutboxContent(
+    state: OutboxUiState,
     onApprove: (TransactionRecord) -> Unit,
     onReject: (TransactionRecord) -> Unit,
     onRetryQueue: () -> Unit,
@@ -106,6 +107,8 @@ fun InboxContent(
     onSetCategory: (TransactionRecord, String?) -> Unit,
     /** A transaction opened from a system message: its tab is selected, it is scrolled to and highlighted. */
     focusTransactionId: Long? = null,
+    /** Reads what a transaction's record sheet needs beyond the transaction itself, when the sheet opens. */
+    loadDetails: suspend (TransactionRecord) -> RecordDetails = { RecordDetails() },
 ) {
     val queue = state.queuedCount
     val outbox = state.outbox
@@ -117,6 +120,8 @@ fun InboxContent(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     // The pending transaction whose category is being changed, if any.
     var changing by remember { mutableStateOf<TransactionRecord?>(null) }
+    // The transaction whose record sheet is open. Kept by id, so the sheet shows its latest state.
+    var openedId by remember { mutableStateOf<Long?>(null) }
 
     // Swiped-away items are hidden by the ViewModel until their undo window ends.
     val visiblePending = state.pending
@@ -124,41 +129,34 @@ fun InboxContent(
     val reviewList = rememberLazyListState()
     val queueList = rememberLazyListState()
     val sentList = rememberLazyListState()
-    // Focus is applied once, when the transaction is first found in one of the lists.
-    var focusHandled by remember(focusTransactionId) { mutableStateOf(false) }
+    // Focus is applied once and saved with the page: leaving the tab drops this composition, and the back stack still
+    // holds the old transaction id, so a plain remember would move the tab and scroll again on the next visit.
+    var focusHandled by rememberSaveable(focusTransactionId) { mutableStateOf(false) }
+    // The focused row keeps its outline only for this visit; a page restored from the back stack has none.
+    var highlightedId by remember(focusTransactionId) { mutableStateOf<Long?>(null) }
     LaunchedEffect(focusTransactionId, state) {
         val id = focusTransactionId ?: return@LaunchedEffect
         if (focusHandled) return@LaunchedEffect
-        val reviewIndex = visiblePending.indexOfFirst { it.id == id }
-        if (reviewIndex >= 0) {
-            tab = 0
-            reviewList.scrollToItem(REVIEW_FIRST_ROW + reviewIndex)
-            focusHandled = true
-            return@LaunchedEffect
+        // Sent items are grouped by day, and each day header takes a row too; the helper counts those rows.
+        val sentDays = groupByDay(sent) { it.sentAt ?: it.occurredAt }.map { (_, group) -> group.map { it.id } }
+        val target = outboxFocusFor(
+            transactionId = id,
+            reviewIds = visiblePending.map { it.id },
+            queueIds = outbox.map { it.transactionId },
+            sentDays = sentDays,
+        ) ?: return@LaunchedEffect
+        tab = target.tab
+        when (target.tab) {
+            0 -> reviewList.scrollToItem(target.row)
+            1 -> queueList.scrollToItem(target.row)
+            else -> sentList.scrollToItem(target.row)
         }
-        val queueIndex = outbox.indexOfFirst { it.transactionId == id }
-        if (queueIndex >= 0) {
-            tab = 1
-            queueList.scrollToItem(QUEUE_FIRST_ROW + queueIndex)
-            focusHandled = true
-            return@LaunchedEffect
-        }
-        // Sent items are grouped by day, and each day header takes a row too.
-        var row = 0
-        for ((_, group) in groupByDay(sent) { it.sentAt ?: it.occurredAt }) {
-            val position = group.indexOfFirst { it.id == id }
-            if (position >= 0) {
-                tab = 2
-                sentList.scrollToItem(row + 1 + position)
-                focusHandled = true
-                return@LaunchedEffect
-            }
-            row += 1 + group.size
-        }
+        highlightedId = id
+        focusHandled = true
     }
 
-    val approvedMessage = stringResource(R.string.inbox_approved)
-    val rejectedMessage = stringResource(R.string.inbox_rejected)
+    val approvedMessage = stringResource(R.string.outbox_approved)
+    val rejectedMessage = stringResource(R.string.outbox_rejected)
     val undoLabel = stringResource(R.string.action_undo)
 
     /** Shows the Undo snackbar for a swipe. Taking Undo brings the transaction back; otherwise it is committed. */
@@ -175,9 +173,9 @@ fun InboxContent(
     }
 
     val tabs = listOf(
-        stringResource(R.string.inbox_tab_review, visiblePending.size),
-        stringResource(R.string.inbox_tab_queue, queue),
-        stringResource(R.string.inbox_tab_sent, sent.size),
+        stringResource(R.string.outbox_tab_review, visiblePending.size),
+        stringResource(R.string.outbox_tab_queue, queue),
+        stringResource(R.string.outbox_tab_sent, sent.size),
     )
 
     changing?.let { tx ->
@@ -191,8 +189,19 @@ fun InboxContent(
             onDismiss = { changing = null },
         )
     }
+    openedId?.let { id ->
+        txById[id]?.let { opened ->
+            TransactionSheet(
+                tx = opened,
+                pair = opened.pairId?.let { txById[it] },
+                queued = outbox.firstOrNull { it.transactionId == id },
+                loadDetails = loadDetails,
+                onDismiss = { openedId = null },
+            )
+        }
+    }
 
-    TopLevelScaffold(title = stringResource(R.string.tab_inbox)) { padding ->
+    TopLevelScaffold(title = stringResource(R.string.tab_outbox)) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             PrimaryTabRow(selectedTabIndex = tab) {
                 tabs.forEachIndexed { index, label ->
@@ -208,12 +217,12 @@ fun InboxContent(
                 ) {
                     item {
                         Text(
-                            stringResource(R.string.inbox_intro),
+                            stringResource(R.string.outbox_intro),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    emptyStateItem(show = visiblePending.isEmpty(), icon = Icons.Filled.DoneAll, title = R.string.inbox_empty_title, body = R.string.inbox_empty_body)
+                    emptyStateItem(show = visiblePending.isEmpty(), icon = Icons.Filled.DoneAll, title = R.string.outbox_empty_title, body = R.string.outbox_empty_body)
                     items(visiblePending, key = { it.id }) { tx ->
                         SwipeableTransactionCard(
                             tx = tx,
@@ -223,7 +232,7 @@ fun InboxContent(
                             onReject = { onReject(tx) },
                             onSwipe = { approve -> decideBySwipe(tx, approve) },
                             onOpen = { changing = tx },
-                            highlighted = tx.id == focusTransactionId,
+                            highlighted = tx.id == highlightedId,
                             modifier = Modifier.animateItem(),
                         )
                     }
@@ -237,7 +246,7 @@ fun InboxContent(
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                stringResource(R.string.inbox_queue_hint),
+                                stringResource(R.string.outbox_queue_hint),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
@@ -247,11 +256,12 @@ fun InboxContent(
                             }
                         }
                     }
-                    emptyStateItem(show = outbox.isEmpty(), icon = Icons.Filled.Schedule, title = R.string.inbox_queue_empty_title, body = R.string.inbox_queue_empty_body)
+                    emptyStateItem(show = outbox.isEmpty(), icon = Icons.Filled.Schedule, title = R.string.outbox_queue_empty_title, body = R.string.outbox_queue_empty_body)
                     items(outbox, key = { it.transactionId }) { queued ->
                         val tx = txById[queued.transactionId]
                         CardListItem(
-                            modifier = Modifier.animateItem().focusHighlight(queued.transactionId == focusTransactionId),
+                            modifier = Modifier.animateItem().focusHighlight(queued.transactionId == highlightedId),
+                            onClick = tx?.let { t -> { openedId = t.id } },
                             leading = {
                                 Icon(
                                     imageVector = if (queued.lastError != null) Icons.Filled.ErrorOutline else Icons.Filled.Schedule,
@@ -263,7 +273,7 @@ fun InboxContent(
                             supporting = {
                                 Column {
                                     Text(
-                                        stringResource(R.string.inbox_attempts, queued.attempts),
+                                        stringResource(R.string.outbox_attempts, queued.attempts),
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                     queued.lastError?.let {
@@ -289,12 +299,13 @@ fun InboxContent(
                     contentPadding = listPadding,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    emptyStateItem(show = sent.isEmpty(), icon = Icons.Filled.History, title = R.string.inbox_sent_empty_title, body = R.string.inbox_sent_empty_body)
+                    emptyStateItem(show = sent.isEmpty(), icon = Icons.Filled.History, title = R.string.outbox_sent_empty_title, body = R.string.outbox_sent_empty_body)
                     groupByDay(sent) { it.sentAt ?: it.occurredAt }.forEach { (day, group) ->
                         stickyHeader(key = "sent-$day") { DayHeader(day) }
                         items(group, key = { it.id }) { tx ->
                             CardListItem(
-                                modifier = Modifier.animateItem().focusHighlight(tx.id == focusTransactionId),
+                                modifier = Modifier.animateItem().focusHighlight(tx.id == highlightedId),
+                                onClick = { openedId = tx.id },
                                 headline = { Text(merchantLabel(tx)) },
                                 supporting = {
                                     Text(
@@ -325,10 +336,6 @@ fun InboxContent(
 @Composable
 private fun Modifier.focusHighlight(on: Boolean): Modifier =
     if (on) border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.large) else this
-
-/** Rows before the first transaction in each list: the explanation at the top of Review, and the hint above Queue. */
-private const val REVIEW_FIRST_ROW = 1
-private const val QUEUE_FIRST_ROW = 1
 
 /**
  * A card for one transaction awaiting review. Swipe right to approve, left to reject; the buttons do the same
@@ -419,7 +426,7 @@ private fun SwipeableTransactionCard(
                 Text(
                     listOfNotNull(
                         shortDateTime(tx.occurredAt),
-                        tx.cardLast4?.let { stringResource(R.string.inbox_card, it) },
+                        tx.cardLast4?.let { stringResource(R.string.outbox_card, it) },
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
@@ -427,7 +434,7 @@ private fun SwipeableTransactionCard(
                 tx.pairId?.let {
                     StatusPill(
                         label = stringResource(
-                            if (tx.type == TxType.INCOME) R.string.inbox_transfer_in else R.string.inbox_transfer_out,
+                            if (tx.type == TxType.INCOME) R.string.outbox_transfer_in else R.string.outbox_transfer_out,
                         ),
                         tone = Tone.PRIMARY,
                     )

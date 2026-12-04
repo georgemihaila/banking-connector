@@ -8,8 +8,8 @@ import kotlinx.serialization.Serializable
 /** Home, optionally with the notification [notificationId] opened in its detail sheet. */
 @Serializable data class HomeRoute(val notificationId: Long? = null)
 
-/** Inbox, optionally focused on one transaction: its tab is selected and its row is highlighted. */
-@Serializable data class InboxRoute(val transactionId: Long? = null)
+/** Outbox, optionally focused on one transaction: its tab is selected and its row is highlighted. */
+@Serializable data class OutboxRoute(val transactionId: Long? = null)
 
 @Serializable data object AppsRoute
 @Serializable data object RulesRoute
@@ -29,8 +29,8 @@ import kotlinx.serialization.Serializable
 
 /** Where a tap on a notification takes the user. */
 sealed interface OpenTarget {
-    /** The transaction, on the Inbox tab that holds it. */
-    data class Inbox(val transactionId: Long) : OpenTarget
+    /** The transaction, on the Outbox tab that holds it. */
+    data class Outbox(val transactionId: Long) : OpenTarget
 
     /** The captured notification, on Home. Used when its transaction is gone or was rejected. */
     data class Home(val notificationId: Long) : OpenTarget
