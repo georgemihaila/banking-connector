@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -84,6 +85,7 @@ fun SettingsScreen(
     onOpenSimulate: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenAppLock: () -> Unit,
+    onOpenSetup: () -> Unit,
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val lockState by lockVm.state.collectAsStateWithLifecycle()
@@ -101,6 +103,7 @@ fun SettingsScreen(
         onOpenSimulate = onOpenSimulate,
         onOpenBackup = onOpenBackup,
         onOpenAppLock = onOpenAppLock,
+        onOpenSetup = onOpenSetup,
         onSetDefaultAccount = vm::setDefaultAccount,
         onSetReviewMode = vm::setReviewMode,
         onSetCurrency = vm::setDefaultCurrency,
@@ -122,6 +125,7 @@ fun SettingsContent(
     onOpenSimulate: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenAppLock: () -> Unit,
+    onOpenSetup: () -> Unit,
     onSetDefaultAccount: (String?) -> Unit,
     onSetReviewMode: (ReviewMode) -> Unit,
     onSetCurrency: (String) -> Unit,
@@ -273,6 +277,14 @@ fun SettingsContent(
             }
 
             item { SectionTitle(stringResource(R.string.settings_group_tools)) }
+            item {
+                SettingsRow(
+                    icon = Icons.Filled.PlayArrow,
+                    title = stringResource(R.string.setup_run_again),
+                    supporting = stringResource(R.string.setup_run_again_supporting),
+                    onClick = onOpenSetup,
+                )
+            }
             item {
                 SettingsRow(
                     icon = Icons.Filled.Science,

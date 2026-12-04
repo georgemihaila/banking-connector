@@ -88,6 +88,19 @@ class Settings(context: Context) : DestinationSettings {
     /** Time (ms) the listener last connected to the system. */
     var lastConnectedAt: Long by long(KEY_LAST_CONNECTED)
 
+    /**
+     * Whether the first-run setup is finished. Null until it has been decided on this install, see
+     * [com.example.moneymatterconnector.data.repository.SetupRepository]. Not part of a backup.
+     */
+    var setupCompleted: Boolean?
+        get() = if (prefs.contains(KEY_SETUP_COMPLETED)) prefs.getBoolean(KEY_SETUP_COMPLETED, false) else null
+        set(value) {
+            // Written at once, so a restore that restarts the app right after does not lose it.
+            prefs.edit(commit = true) {
+                if (value == null) remove(KEY_SETUP_COMPLETED) else putBoolean(KEY_SETUP_COMPLETED, value)
+            }
+        }
+
     /** App lock settings. The PIN is kept only as a salted hash, see [com.example.moneymatterconnector.security.PinHasher]. */
     var appLockMode: AppLockMode by enumPref(KEY_APP_LOCK_MODE, AppLockMode.OFF)
     var appLockGrace: LockGrace by enumPref(KEY_APP_LOCK_GRACE, LockGrace.THIRTY_SECONDS)
@@ -293,5 +306,6 @@ class Settings(context: Context) : DestinationSettings {
         private const val KEY_APP_LOCK_PIN = "app_lock_pin"
         private const val KEY_APP_LOCK_FAILURES = "app_lock_failures"
         private const val KEY_APP_LOCK_LOCKED_UNTIL = "app_lock_locked_until"
+        private const val KEY_SETUP_COMPLETED = "setup_completed"
     }
 }

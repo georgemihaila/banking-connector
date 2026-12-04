@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- First-run setup wizard -->
+    <string name="setup_welcome_body">Banking connector reads the notifications your bank and payment apps show, works out the amount, the merchant and the account, and sends each transaction to the budget you choose. Setup takes a few minutes: choose where transactions go, allow the app to read notifications, pick the apps to watch, and optionally add a Claude key and an app lock.</string>
+    <string name="setup_get_started">Get started</string>
+    <string name="setup_restore">Restore from backup</string>
+    <string name="setup_step_counter">Step %1$d of %2$d</string>
+    <string name="setup_next">Next</string>
+    <string name="setup_skip">Skip for now</string>
+    <string name="setup_open_app">Open app</string>
+    <string name="setup_done_button">Done</string>
+
+    <string name="setup_destination_title">Where should transactions go?</string>
+    <string name="setup_destination_body">Pick the budget app to send to, enter its details and test the connection. You can continue once one is set up.</string>
+    <string name="setup_destination_desc_moneymatter">The MoneyMatter budget, with accounts and categories.</string>
+    <string name="setup_destination_desc_ynab">YNAB, through its API token.</string>
+    <string name="setup_destination_desc_actual">A self-hosted Actual Budget server.</string>
+    <string name="setup_destination_desc_firefly">A self-hosted Firefly III instance.</string>
+    <string name="setup_destination_desc_lunch_money">Lunch Money, through its API key.</string>
+    <string name="setup_destination_desc_google_sheets">Append rows to a spreadsheet in your Google account.</string>
+    <string name="setup_destination_desc_notion">Add rows to a Notion database.</string>
+    <string name="setup_destination_desc_csv">Keep a CSV file on this phone.</string>
+    <string name="setup_destination_desc_webhook">POST each transaction to your own URL.</string>
+
+    <string name="setup_permissions_title">Permissions</string>
+    <string name="setup_permissions_body">These let the app read notifications and tell you when something needs you. Only notification access is required.</string>
+    <string name="setup_required">Required</string>
+    <string name="setup_optional">Optional</string>
+    <string name="setup_listener_required">Needed to read the notifications from the apps you choose. Nothing is captured without it.</string>
+    <string name="setup_permissions_need_listener">Allow notification access to continue.</string>
+
+    <string name="setup_apps_title">Apps to watch</string>
+    <string name="setup_apps_body">Turn on the banking and payment apps whose notifications should be read. Other apps are ignored.</string>
+    <string name="setup_apps_hint">You can change this later on the Apps tab.</string>
+
+    <string name="setup_claude_title">Claude for rule drafting</string>
+    <string name="setup_claude_body">With a Claude API key, the app can draft a parsing rule for a notification it does not recognise. The key stays on this phone. Skip it to write rules by hand.</string>
+    <string name="setup_claude_save">Save key</string>
+    <string name="setup_claude_saved">Key saved</string>
+
+    <string name="setup_protect_title">Protect the app</string>
+    <string name="setup_protect_body">Ask for a fingerprint or a PIN before the app opens. Choose Off to skip this.</string>
+    <string name="setup_protect_already_on">The app lock is already on. Change it in Settings.</string>
+
+    <string name="setup_done_title">All set</string>
+    <string name="setup_done_body">Here is what is set up. You can change any of it later in Settings.</string>
+    <string name="setup_done_destination">Destination</string>
+    <string name="setup_done_not_set_up">Not set up yet</string>
+    <string name="setup_done_notifications">Notification access</string>
+    <string name="setup_done_claude">Claude key</string>
+    <string name="setup_done_lock">App lock</string>
+    <plurals name="setup_done_apps">
+        <item quantity="one">%d app watched</item>
+        <item quantity="other">%d apps watched</item>
+    </plurals>
+
+    <string name="setup_run_again">Run setup again</string>
+    <string name="setup_run_again_supporting">Go through the destination, permissions, apps and app lock again.</string>
+</resources>

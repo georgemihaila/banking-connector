@@ -19,15 +19,22 @@ import javax.inject.Singleton
 /** An app installed on the phone that can be monitored. */
 data class InstalledApp(val packageName: String, val label: String)
 
+/** The apps the setup wizard picks from: the monitored apps, and the installed ones to choose among. */
+interface MonitoredAppSource {
+    val monitored: Flow<List<MonitoredApp>>
+    suspend fun installedApps(): List<InstalledApp>
+    suspend fun setEnabled(app: InstalledApp, enabled: Boolean)
+}
+
 /** The apps you monitor, and which MoneyMatter account each one posts to. */
 @Singleton
 class AppRepository @Inject constructor(
     private val apps: MonitoredAppDao,
     private val settings: DestinationSettings,
     @param:ApplicationContext private val context: Context,
-) {
+) : MonitoredAppSource {
     /** The monitored apps, with their accounts for the active destination. Follows switches between destinations. */
-    val monitored: Flow<List<MonitoredApp>> = settings.activeDestinationChanges.flatMapLatest { apps.all(it) }
+    override val monitored: Flow<List<MonitoredApp>> = settings.activeDestinationChanges.flatMapLatest { apps.all(it) }
 
     /** Holds the installed-app list for the life of the process; see [installedApps]. */
     private val installed = InstalledAppsCache { queryInstalledApps() }
@@ -36,7 +43,7 @@ class AppRepository @Inject constructor(
      * Apps with a launcher icon, sorted by name. The phone's package list is read only on the first call in this
      * process; later calls return the same list. Call it from a user action, such as opening the app list.
      */
-    suspend fun installedApps(): List<InstalledApp> = installed.get()
+    override suspend fun installedApps(): List<InstalledApp> = installed.get()
 
     /** The installed list if it was already loaded in this process, else null. Never reads the phone. */
     fun cachedInstalledApps(): List<InstalledApp>? = installed.peek()
@@ -64,7 +71,7 @@ class AppRepository @Inject constructor(
     suspend fun appLabel(packageName: String): String =
         apps.get(packageName, settings.activeDestination)?.label ?: installedLabel(packageName)
 
-    suspend fun setEnabled(app: InstalledApp, enabled: Boolean) = upsert(app) { copy(enabled = enabled) }
+    override suspend fun setEnabled(app: InstalledApp, enabled: Boolean) = upsert(app) { copy(enabled = enabled) }
 
     /** Sets the account for one app in the active destination. Null means "use the default account in Settings". */
     suspend fun setAccount(app: InstalledApp, accountId: String?) = upsert(app) { copy(accountId = accountId) }
