@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lunch_money_field_token">Access token</string>
+    <string name="lunch_money_hint_token">Create one at my.lunchmoney.app/developers. It is stored on this phone only. Test connection lists your manual accounts, Plaid accounts that accept inserts, and categories.</string>
+</resources>
