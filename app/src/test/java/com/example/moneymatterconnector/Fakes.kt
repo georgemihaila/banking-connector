@@ -126,6 +126,9 @@ class FakeRuleDao : RuleDao {
     override suspend fun enabledFor(pkg: String, destination: DestinationType): List<ParseRule> =
         records.values.filter { it.packageName == pkg && it.enabled }.map { joined(it, destination) }
 
+    override suspend fun patternsFor(pkg: String): List<String> =
+        records.values.filter { it.packageName == pkg }.map { it.pattern }
+
     override fun all(destination: DestinationType): Flow<List<ParseRule>> =
         flowOf(records.values.map { joined(it, destination) })
 
