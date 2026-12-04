@@ -1,7 +1,9 @@
 package com.example.moneymatterconnector.ui.lock
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,8 +23,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -35,8 +39,9 @@ import com.example.moneymatterconnector.ui.components.rememberResumeKey
 import com.example.moneymatterconnector.ui.theme.MoneymatterConnectorTheme
 
 /**
- * Shows the lock screen while the app lock is on, and the app's content otherwise. The content is not composed while
- * locked, so no data is drawn behind the lock. Notification taps wait in the activity until the app is unlocked.
+ * Puts the lock screen over the app while the app lock is on. The app's content stays composed underneath, so the
+ * navigation and its place survive a re-lock. While locked the content is hidden from accessibility, the lock screen
+ * takes every touch, and Back leaves the app instead of navigating underneath.
  */
 @Composable
 fun AppLockGate(
@@ -44,15 +49,28 @@ fun AppLockGate(
     content: @Composable () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    if (state.locked) {
-        LockScreen(
-            mode = state.mode,
-            lockedUntilMs = state.lockedUntil,
-            onSubmitPin = vm::submitPin,
-            onFingerprintUnlock = vm::unlockWithBiometrics,
-        )
-    } else {
-        content()
+    val locked = state.locked
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (locked) Modifier.clearAndSetSemantics { } else Modifier)) {
+            content()
+        }
+        if (locked) {
+            val activity = LocalContext.current.findFragmentActivity()
+            BackHandler { activity.moveTaskToBack(true) }
+            LockScreen(
+                mode = state.mode,
+                lockedUntilMs = state.lockedUntil,
+                onSubmitPin = vm::submitPin,
+                onFingerprintUnlock = vm::unlockWithBiometrics,
+            )
+        }
+    }
+}
+
+/** Takes every touch on this area, so nothing underneath it receives one. */
+private fun Modifier.consumeAllPointers(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent().changes.forEach { it.consume() }
     }
 }
 
@@ -95,7 +113,7 @@ fun LockScreen(
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxSize().consumeAllPointers(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
