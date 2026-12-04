@@ -86,6 +86,8 @@
     <string name="perm_location_why">Tags each transaction with where you were when the notification arrived. In App settings, choose \"Allow all the time\".</string>
     <string name="perm_notifications_title">Show notifications</string>
     <string name="perm_notifications_why">Lets the app show its background-listening notice.</string>
+    <string name="keep_alive_channel">Background listening</string>
+    <string name="keep_alive_text">Listening for expense notifications</string>
     <string name="review_always_auto">Always auto</string>
     <string name="review_always_review">Always review</string>
     <string name="review_auto_trusted">Auto for trusted</string>
