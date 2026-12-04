@@ -40,6 +40,7 @@ class CsvDestinationTest {
         location: GeoPoint? = null,
     ) = OutgoingTransaction(
         id = id,
+        installId = "install001",
         type = type,
         amountMinor = 1250,
         currency = "RON",
@@ -61,7 +62,7 @@ class CsvDestinationTest {
         note: String = "Card payment at Shop",
         latitude: String = "",
         longitude: String = "",
-    ) = "mmc-42,2023-11-14,22:13:20,$type,$amount,RON,$merchant,1234,Bank,Food,$note,$latitude,$longitude"
+    ) = "mmc-install001-42,2023-11-14,22:13:20,$type,$amount,RON,$merchant,1234,Bank,Food,$note,$latitude,$longitude"
 
     @Test
     fun anEmptyFileGetsTheHeaderThenTheRow() = runTest {
@@ -75,7 +76,7 @@ class CsvDestinationTest {
 
     @Test
     fun anExistingFileGetsOnlyTheRow() = runTest {
-        val store = FakeCsvStore(content = header + expectedRow(amount = "-1.00").replace("mmc-42", "mmc-7") + CsvFormat.NEWLINE)
+        val store = FakeCsvStore(content = header + expectedRow(amount = "-1.00").replace("mmc-install001-42", "mmc-7") + CsvFormat.NEWLINE)
 
         destination(store).send(transaction())
 

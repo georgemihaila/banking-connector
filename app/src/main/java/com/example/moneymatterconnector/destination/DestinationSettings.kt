@@ -16,6 +16,12 @@ interface DestinationSettings {
     /** The destination transactions are sent to now. */
     var activeDestination: DestinationType
 
+    /**
+     * The random id of this install, made on the first call and kept after that. It is part of every external id.
+     * See [OutgoingTransaction.externalId].
+     */
+    fun installId(): String
+
     /** Emits the active destination now, and again after each change. */
     val activeDestinationChanges: Flow<DestinationType>
 

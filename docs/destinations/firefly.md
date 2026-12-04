@@ -71,7 +71,7 @@ Catalog mapping: `Category(id = data[].id, name = attributes.name)`. Firefly cat
 
 ### 3. Duplicate check before each send
 
-`GET /api/v1/search/transactions?query=external_id_is:"mmc-<id>"`
+`GET /api/v1/search/transactions?query=external_id_is:"mmc-<install id>-<id>"`
 
 Firefly's `external_id` is **not unique** on the server. The store endpoint does not reject a second transaction with
 the same external id (checked in `StoreRequest.php`: only `min:1`, `max:255`). Its `error_if_duplicate_hash` option
@@ -103,7 +103,7 @@ Expense (and the expense leg of a transfer):
       "destination_name": "Shop",
       "category_id": "7",
       "notes": "Card payment at Shop",
-      "external_id": "mmc-42"
+      "external_id": "mmc-k3q9z2x7ab-42"
     }
   ]
 }
@@ -122,7 +122,7 @@ Income:
       "currency_code": "RON",
       "destination_id": "2",
       "source_name": "Employer",
-      "external_id": "mmc-43"
+      "external_id": "mmc-k3q9z2x7ab-43"
     }
   ]
 }
@@ -145,7 +145,7 @@ Income:
 
 ## Dedup / idempotency field
 
-- `external_id` = `mmc-<transaction id>` (`OutgoingTransaction.externalId`). At most 23 characters, well under the 255 limit.
+- `external_id` = `mmc-<install id>-<transaction id>` (`OutgoingTransaction.externalId`). At most 34 characters, well under the 255 limit.
 - The pre-send search (endpoint 3) is what makes a retry safe. The check and the POST are not atomic, so two
   concurrent sends of the same id could both create one. The outbox sends one at a time, so this does not occur.
 

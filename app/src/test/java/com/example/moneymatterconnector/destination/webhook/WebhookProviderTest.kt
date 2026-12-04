@@ -50,6 +50,7 @@ class WebhookProviderTest {
             destination.send(
                 OutgoingTransaction(
                     id = 1,
+                    installId = "install001",
                     type = TxType.EXPENSE,
                     amountMinor = 100,
                     currency = "RON",

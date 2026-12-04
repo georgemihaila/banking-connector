@@ -50,6 +50,7 @@ class YnabDestinationTest {
         note: String? = "Card payment at Shop",
     ) = OutgoingTransaction(
         id = id,
+        installId = "install001",
         type = type,
         amountMinor = amountMinor,
         currency = "RON",
@@ -176,7 +177,7 @@ class YnabDestinationTest {
         assertEquals("Shop", split.text("payee_name"))
         assertEquals(CATEGORY, split.text("category_id"))
         assertEquals("Card payment at Shop", split.text("memo"))
-        assertEquals("mmc-42", split.text("import_id"))
+        assertEquals("mmc-install001-42", split.text("import_id"))
         assertEquals(OCCURRED_DATE, split.text("date"))
     }
 
@@ -189,7 +190,7 @@ class YnabDestinationTest {
         val split = transactionOf(server.takeRequest())
         assertEquals("100000", split.text("amount"))
         assertEquals("Employer", split.text("payee_name"))
-        assertEquals("mmc-43", split.text("import_id"))
+        assertEquals("mmc-install001-43", split.text("import_id"))
         assertNull(split["category_id"])
     }
 
@@ -227,7 +228,7 @@ class YnabDestinationTest {
         // The first POST may have stored the transaction before a timeout. YNAB lists the repeated import id.
         server.enqueue(
             json(
-                """{"data":{"transaction_ids":[],"transactions":[],"duplicate_import_ids":["mmc-42"],"server_knowledge":901}}""",
+                """{"data":{"transaction_ids":[],"transactions":[],"duplicate_import_ids":["mmc-install001-42"],"server_knowledge":901}}""",
             ),
         )
 

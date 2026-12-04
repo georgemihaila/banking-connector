@@ -4,6 +4,7 @@ import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.net.Account
 import com.example.moneymatterconnector.net.Category
 import java.math.BigDecimal
+import java.security.SecureRandom
 
 /** What a destination can do, so the app shows and asks only for what applies to it. */
 data class Capabilities(
@@ -25,12 +26,20 @@ data class Catalog(val accounts: List<Account> = emptyList(), val categories: Li
 
 data class GeoPoint(val latitude: Double, val longitude: Double)
 
+/** Makes the random id of one app install: 10 lowercase letters or digits. See [OutgoingTransaction.externalId]. */
+fun newInstallId(random: SecureRandom = SecureRandom()): String {
+    val alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+    return String(CharArray(10) { alphabet[random.nextInt(alphabet.length)] })
+}
+
 /**
  * One transaction ready to send. [externalId] is stable for the transaction, so a retry after a timeout
  * can be recognised by the destination (YNAB import id, Firefly external id, and so on) and not duplicated.
  */
 data class OutgoingTransaction(
     val id: Long,
+    /** The random id of this install. Keeps ids unique across reinstalls, when the local row ids start again. */
+    val installId: String,
     val type: TxType,
     val amountMinor: Long,
     val currency: String,
@@ -43,7 +52,11 @@ data class OutgoingTransaction(
     val note: String?,
     val location: GeoPoint?,
 ) {
-    val externalId: String get() = "mmc-$id"
+    /**
+     * `mmc-<installId>-<id>`: at most 34 characters (a row id is a positive Long of at most 19 digits), within the
+     * 36 that YNAB allows for an import id. A retry of the same row in the same install gives the same key.
+     */
+    val externalId: String get() = "mmc-$installId-$id"
 
     /** The amount in major units, with two decimals (the currency assumption the app has always made). */
     val amount: BigDecimal get() = BigDecimal(amountMinor).movePointLeft(2)

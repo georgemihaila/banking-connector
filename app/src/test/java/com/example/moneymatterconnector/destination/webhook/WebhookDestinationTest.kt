@@ -52,6 +52,7 @@ class WebhookDestinationTest {
         location: GeoPoint? = null,
     ) = OutgoingTransaction(
         id = id,
+        installId = "install001",
         type = type,
         amountMinor = 1250,
         currency = "RON",
@@ -103,7 +104,7 @@ class WebhookDestinationTest {
         assertTrue(request.getHeader("Content-Type")!!.startsWith("application/json"))
         val body = bodyOf(request)
         assertEquals("1", body["version"]!!.jsonPrimitive.content)
-        assertEquals("mmc-42", body["externalId"]!!.jsonPrimitive.content)
+        assertEquals("mmc-install001-42", body["externalId"]!!.jsonPrimitive.content)
         assertEquals("42", body["id"]!!.jsonPrimitive.content)
         assertEquals("EXPENSE", body["type"]!!.jsonPrimitive.content)
         assertEquals("1250", body["amountMinor"]!!.jsonPrimitive.content)
@@ -208,7 +209,7 @@ class WebhookDestinationTest {
         runCatching { destination().send(tx) }
         destination().send(tx)
 
-        assertEquals("mmc-42", bodyOf(received())["externalId"]!!.jsonPrimitive.content)
-        assertEquals("mmc-42", bodyOf(received())["externalId"]!!.jsonPrimitive.content)
+        assertEquals("mmc-install001-42", bodyOf(received())["externalId"]!!.jsonPrimitive.content)
+        assertEquals("mmc-install001-42", bodyOf(received())["externalId"]!!.jsonPrimitive.content)
     }
 }

@@ -47,6 +47,7 @@ class FireflyDestinationTest {
         categoryId: String? = "7",
     ) = OutgoingTransaction(
         id = id,
+        installId = "install001",
         type = type,
         amountMinor = 1250,
         currency = "RON",
@@ -146,7 +147,7 @@ class FireflyDestinationTest {
         val search = server.takeRequest()
         assertEquals("GET", search.method)
         assertEquals("/api/v1/search/transactions", search.requestUrl!!.encodedPath)
-        assertEquals("external_id_is:\"mmc-42\"", search.requestUrl!!.queryParameter("query"))
+        assertEquals("external_id_is:\"mmc-install001-42\"", search.requestUrl!!.queryParameter("query"))
 
         val post = server.takeRequest()
         assertEquals("POST", post.method)
@@ -165,7 +166,7 @@ class FireflyDestinationTest {
         assertNull(split["source_name"])
         assertEquals("7", split.text("category_id"))
         assertEquals("Card payment at Shop", split.text("notes"))
-        assertEquals("mmc-42", split.text("external_id"))
+        assertEquals("mmc-install001-42", split.text("external_id"))
         assertEquals(1_700_000_000_000L, OffsetDateTime.parse(split.text("date")).toInstant().toEpochMilli())
         assertEquals("false", body["error_if_duplicate_hash"]?.jsonPrimitive?.content)
     }
@@ -185,7 +186,7 @@ class FireflyDestinationTest {
         assertNull(split["source_id"])
         assertNull(split["destination_name"])
         assertNull(split["category_id"])
-        assertEquals("mmc-43", split.text("external_id"))
+        assertEquals("mmc-install001-43", split.text("external_id"))
     }
 
     @Test
@@ -214,7 +215,7 @@ class FireflyDestinationTest {
     fun aTransactionAlreadyStoredIsNotPostedAgain() = runTest {
         // The first POST may have succeeded before a timeout. The retry must find it, not create a second copy.
         server.enqueue(
-            json("""{"data":[{"type":"transactions","id":"555","attributes":{"transactions":[{"external_id":"mmc-42"}]}}]}"""),
+            json("""{"data":[{"type":"transactions","id":"555","attributes":{"transactions":[{"external_id":"mmc-install001-42"}]}}]}"""),
         )
 
         val remoteId = destination().send(transaction())
