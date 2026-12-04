@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.bankingconnector.data.CapturedNotification
 import com.example.bankingconnector.data.TransactionRecord
 import com.example.bankingconnector.data.repository.DeviceStatus
+import com.example.bankingconnector.data.repository.PAGE_SIZE
+import com.example.bankingconnector.data.repository.limitToReach
 import com.example.bankingconnector.data.repository.ServerStatus
 import com.example.bankingconnector.data.repository.DestinationStatusRepository
 import com.example.bankingconnector.destination.DestinationText
@@ -15,10 +17,13 @@ import com.example.bankingconnector.data.repository.TransactionRepository
 import com.example.bankingconnector.net.Category
 import com.example.bankingconnector.ui.PermissionState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -26,7 +31,10 @@ import javax.inject.Inject
 import com.example.bankingconnector.data.repository.DeleteOutcome
 
 data class HomeUiState(
+    /** The notifications loaded so far, most recent first. */
     val recent: List<CapturedNotification> = emptyList(),
+    /** Whether more notifications are stored beyond [recent]. */
+    val recentHasMore: Boolean = false,
     val transactionsById: Map<Long, TransactionRecord> = emptyMap(),
     val pendingCount: Int = 0,
     val queuedCount: Int = 0,
@@ -54,16 +62,34 @@ class HomeViewModel @Inject constructor(
     /** Bumped whenever the app comes back to the foreground, so permission status is read again. */
     private val resumes = MutableStateFlow(0)
 
+    /** How many notifications the list loads. It grows a page at a time as the user scrolls. */
+    private val recentLimit = MutableStateFlow(PAGE_SIZE)
+
+    private class RecentView(
+        val recent: List<CapturedNotification>,
+        val transactionsById: Map<Long, TransactionRecord>,
+        val hasMore: Boolean,
+    )
+
+    /** The loaded notifications, and the transactions they produced. Only those are read, not the whole history. */
+    private val recentView: Flow<RecentView> = recentLimit.flatMapLatest { limit ->
+        transactions.recentNotifications(limit).flatMapLatest { recent ->
+            transactions.transactionsByIds(recent.mapNotNull { it.transactionId }).map { txs ->
+                RecentView(recent, txs.associateBy { it.id }, hasMore = recent.size >= limit)
+            }
+        }
+    }
+
     private val content = combine(
-        transactions.recentNotifications,
-        transactions.all,
+        recentView,
         transactions.pending,
         transactions.queueCount,
         settings.state,
-    ) { recent, all, pending, queued, s ->
+    ) { view, pending, queued, s ->
         HomeUiState(
-            recent = recent,
-            transactionsById = all.associateBy { it.id },
+            recent = view.recent,
+            recentHasMore = view.hasMore,
+            transactionsById = view.transactionsById,
             pendingCount = pending.size,
             queuedCount = queued,
             categories = s.categories,
@@ -80,6 +106,18 @@ class HomeViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(permissions = readPermissions()))
 
     fun onResume() = resumes.update { it + 1 }
+
+    /**
+     * Loads the next page of notifications. [shown] is how many the list shows now: a page is added only when the
+     * list has caught up with what was asked for, so repeated calls for one page do nothing extra.
+     */
+    fun loadMoreNotifications(shown: Int) = recentLimit.update { if (shown >= it) it + PAGE_SIZE else it }
+
+    /** Loads far enough back for the notification with [id] to be in the list, for a notification opened from a message. */
+    fun revealNotification(id: Long) = viewModelScope.launch {
+        val rank = transactions.notificationRank(id)
+        recentLimit.update { limitToReach(rank, it) }
+    }
 
     /** Checks the active destination now. The Home page calls this while it is on screen. */
     suspend fun refreshServer() = servers.check()

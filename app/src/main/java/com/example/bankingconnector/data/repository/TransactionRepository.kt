@@ -19,6 +19,7 @@ import com.example.bankingconnector.pipeline.NotificationHandler
 import com.example.bankingconnector.work.SendScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -49,11 +50,25 @@ class TransactionRepository @Inject constructor(
     private val registry: DestinationRegistry,
 ) {
     val pending: Flow<List<TransactionRecord>> = transactions.byState(TxState.PENDING_REVIEW)
-    val sent: Flow<List<TransactionRecord>> = transactions.sent()
-    val all: Flow<List<TransactionRecord>> = transactions.all()
-    val recentNotifications: Flow<List<CapturedNotification>> = notifications.recent()
+    val sentCount: Flow<Int> = transactions.sentCount()
     val outboxItems: Flow<List<OutboxItem>> = outbox.all()
     val queueCount: Flow<Int> = outbox.count()
+
+    /** The newest [limit] captured notifications, most recent first. */
+    fun recentNotifications(limit: Int): Flow<List<CapturedNotification>> = notifications.recent(limit)
+
+    /** The newest [limit] transactions sent to MoneyMatter, most recent first. */
+    fun sent(limit: Int): Flow<List<TransactionRecord>> = transactions.sent(limit)
+
+    /** The transactions with [ids], and the other legs of transfers among them. Only what a screen needs is read. */
+    fun transactionsByIds(ids: Collection<Long>): Flow<List<TransactionRecord>> =
+        if (ids.isEmpty()) flowOf(emptyList()) else transactions.byIds(ids.distinct())
+
+    /** Zero-based position of a captured notification in [recentNotifications], or 0 when it is not stored. */
+    suspend fun notificationRank(notificationId: Long): Int = notifications.newerThan(notificationId)
+
+    /** Zero-based position of a sent transaction in [sent], or 0 when it was not sent. */
+    suspend fun sentRank(transactionId: Long): Int = transactions.sentNewerThan(transactionId)
 
     /**
      * Approving a transaction sends it and marks its rule as trusted, so similar ones send without review.

@@ -218,8 +218,13 @@ interface NotificationDao {
     @Query("SELECT * FROM captured_notification WHERE id = :id")
     suspend fun get(id: Long): CapturedNotification?
 
-    @Query("SELECT * FROM captured_notification ORDER BY postedAt DESC LIMIT 100")
-    fun recent(): Flow<List<CapturedNotification>>
+    /** The newest [limit] notifications, most recent first. The list grows a page at a time. */
+    @Query("SELECT * FROM captured_notification ORDER BY postedAt DESC LIMIT :limit")
+    fun recent(limit: Int): Flow<List<CapturedNotification>>
+
+    /** How many notifications are newer than [id], so a page that reaches it can be loaded. */
+    @Query("SELECT COUNT(*) FROM captured_notification WHERE postedAt > (SELECT postedAt FROM captured_notification WHERE id = :id)")
+    suspend fun newerThan(id: Long): Int
 
     @Query("UPDATE captured_notification SET status = :status, note = :note, ruleId = :ruleId, transactionId = :txId WHERE id = :id")
     suspend fun setResult(id: Long, status: NotifStatus, note: String?, ruleId: Long?, txId: Long?)
@@ -351,12 +356,26 @@ interface TransactionDao {
     @Query("SELECT * FROM transaction_record WHERE state = :state ORDER BY occurredAt DESC")
     fun byState(state: TxState): Flow<List<TransactionRecord>>
 
-    /** Transactions already sent to MoneyMatter, most recently sent first. */
-    @Query("SELECT * FROM transaction_record WHERE state = 'SENT' ORDER BY COALESCE(sentAt, occurredAt) DESC")
-    fun sent(): Flow<List<TransactionRecord>>
+    /** The newest [limit] transactions sent to MoneyMatter, most recently sent first. */
+    @Query("SELECT * FROM transaction_record WHERE state = 'SENT' ORDER BY COALESCE(sentAt, occurredAt) DESC LIMIT :limit")
+    fun sent(limit: Int): Flow<List<TransactionRecord>>
 
-    @Query("SELECT * FROM transaction_record")
-    fun all(): Flow<List<TransactionRecord>>
+    @Query("SELECT COUNT(*) FROM transaction_record WHERE state = 'SENT'")
+    fun sentCount(): Flow<Int>
+
+    /** How many sent transactions were sent after [id], so a page that reaches it can be loaded. */
+    @Query(
+        "SELECT COUNT(*) FROM transaction_record WHERE state = 'SENT' AND COALESCE(sentAt, occurredAt) > " +
+            "(SELECT COALESCE(sentAt, occurredAt) FROM transaction_record WHERE id = :id AND state = 'SENT')"
+    )
+    suspend fun sentNewerThan(id: Long): Int
+
+    /** The transactions with these ids, and the other legs of any transfer among them. */
+    @Query(
+        "SELECT * FROM transaction_record WHERE id IN (:ids) " +
+            "OR id IN (SELECT pairId FROM transaction_record WHERE id IN (:ids) AND pairId IS NOT NULL)"
+    )
+    fun byIds(ids: List<Long>): Flow<List<TransactionRecord>>
 
     @Query("UPDATE transaction_record SET categoryId = :categoryId WHERE id = :id")
     suspend fun setCategory(id: Long, categoryId: String?)

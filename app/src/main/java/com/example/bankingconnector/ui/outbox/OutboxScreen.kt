@@ -70,6 +70,8 @@ import com.example.bankingconnector.ui.components.Tone
 import com.example.bankingconnector.ui.components.TopLevelScaffold
 import com.example.bankingconnector.ui.components.categoryPath
 import com.example.bankingconnector.ui.components.groupByDay
+import com.example.bankingconnector.ui.components.LoadMoreWhenNearEnd
+import com.example.bankingconnector.ui.components.pageLoadingItem
 import com.example.bankingconnector.ui.components.shortDateTime
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -105,6 +107,8 @@ fun OutboxScreen(vm: OutboxViewModel = hiltViewModel(), focusTransactionId: Long
         loadDetails = vm::recordDetails,
         onDeleteTransactions = vm::deleteTransactions,
         canDeleteRemotely = vm::canDeleteRemotely,
+        onLoadMoreSent = vm::loadMoreSent,
+        onRevealSent = vm::revealSent,
     )
 }
 
@@ -127,6 +131,10 @@ fun OutboxContent(
     onDeleteTransactions: (List<TransactionRecord>, Boolean, (DeleteOutcome) -> Unit) -> Unit = { _, _, _ -> },
     /** Whether a transaction can also be deleted from the destination it went to. */
     canDeleteRemotely: (TransactionRecord) -> Boolean = { false },
+    /** Loads the next page of sent transactions. Gets how many are shown now, so a page is added only once. */
+    onLoadMoreSent: (Int) -> Unit = {},
+    /** Loads far enough back to include the sent transaction with this id, when a message opens one not shown yet. */
+    onRevealSent: (Long) -> Unit = {},
 ) {
     val queue = state.queuedCount
     val outbox = state.outbox
@@ -161,6 +169,7 @@ fun OutboxContent(
     val reviewList = rememberLazyListState()
     val queueList = rememberLazyListState()
     val sentList = rememberLazyListState()
+    sentList.LoadMoreWhenNearEnd(enabled = state.sentHasMore) { onLoadMoreSent(sent.size) }
     // Focus is applied once and saved with the page: leaving the tab drops this composition, and the back stack still
     // holds the old transaction id, so a plain remember would move the tab and scroll again on the next visit.
     var focusHandled by rememberSaveable(focusTransactionId) { mutableStateOf(false) }
@@ -176,7 +185,12 @@ fun OutboxContent(
             reviewIds = visiblePending.map { it.id },
             queueIds = outbox.map { it.transactionId },
             sentDays = sentDays,
-        ) ?: return@LaunchedEffect
+        )
+        // Not in the loaded lists: a sent transaction older than the loaded page. Loading on brings it in.
+        if (target == null) {
+            onRevealSent(id)
+            return@LaunchedEffect
+        }
         tab = target.tab
         when (target.tab) {
             0 -> reviewList.scrollToItem(target.row)
@@ -207,7 +221,7 @@ fun OutboxContent(
     val tabs = listOf(
         stringResource(R.string.outbox_tab_review, visiblePending.size),
         stringResource(R.string.outbox_tab_queue, queue),
-        stringResource(R.string.outbox_tab_sent, sent.size),
+        stringResource(R.string.outbox_tab_sent, state.sentTotal),
     )
 
     deleting?.let { txs ->
@@ -419,6 +433,7 @@ fun OutboxContent(
                             }
                         }
                     }
+                    pageLoadingItem(show = state.sentHasMore)
                 }
             }
         }

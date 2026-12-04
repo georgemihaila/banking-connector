@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
@@ -69,6 +70,8 @@ import com.example.bankingconnector.ui.components.TopLevelScaffold
 import com.example.bankingconnector.ui.components.categoryPath
 import com.example.bankingconnector.ui.components.groupByDay
 import com.example.bankingconnector.ui.components.listContentPadding
+import com.example.bankingconnector.ui.components.LoadMoreWhenNearEnd
+import com.example.bankingconnector.ui.components.pageLoadingItem
 import com.example.bankingconnector.ui.components.notifStatusLabel
 import com.example.bankingconnector.ui.components.notifStatusTone
 import com.example.bankingconnector.ui.components.RecordSheet
@@ -126,6 +129,8 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenOutbox: () -> Unit, fo
         onOpenAppSettings = { context.startActivity(appDetailsIntent(context)) },
         onDeleteNotifications = vm::deleteNotifications,
         canDeleteRemotely = vm::canDeleteRemotely,
+        onLoadMore = vm::loadMoreNotifications,
+        onRevealNotification = vm::revealNotification,
     )
 }
 
@@ -147,6 +152,10 @@ fun HomeContent(
     onDeleteNotifications: (Set<Long>, Boolean, (DeleteOutcome) -> Unit) -> Unit = { _, _, _ -> },
     /** Whether a transaction can also be deleted from the destination it went to. */
     canDeleteRemotely: (TransactionRecord) -> Boolean = { false },
+    /** Loads the next page of notifications. Gets how many are shown now, so a page is added only once. */
+    onLoadMore: (Int) -> Unit = {},
+    /** Loads far enough back to include the notification with this id, when a message opens one that is not shown yet. */
+    onRevealNotification: (Long) -> Unit = {},
 ) {
     val categories = state.categories
     val txById = state.transactionsById
@@ -187,8 +196,14 @@ fun HomeContent(
         val id = focusNotificationId ?: return@LaunchedEffect
         // The list fills in after the first composition, so wait until it has rows.
         if (focusHandled || state.recent.isEmpty()) return@LaunchedEffect
+        val target = state.recent.firstOrNull { it.id == id }
+        // Older than the loaded page: load on, and the list comes back here with it in.
+        if (target == null) {
+            onRevealNotification(id)
+            return@LaunchedEffect
+        }
         focusHandled = true
-        selected = state.recent.firstOrNull { it.id == id }
+        selected = target
     }
 
     changing?.let { tx ->
@@ -248,6 +263,9 @@ fun HomeContent(
         )
     }
 
+    val listState = rememberLazyListState()
+    listState.LoadMoreWhenNearEnd(enabled = state.recentHasMore) { onLoadMore(state.recent.size) }
+
     TopLevelScaffold(
         title = stringResource(R.string.tab_home),
         bottomBar = {
@@ -261,6 +279,7 @@ fun HomeContent(
         },
     ) { padding ->
         LazyColumn(
+            state = listState,
             contentPadding = listContentPadding(padding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -330,6 +349,7 @@ fun HomeContent(
                         }
                     }
                 }
+                pageLoadingItem(show = state.recentHasMore)
             }
         }
     }
