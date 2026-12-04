@@ -45,6 +45,7 @@ CSV, Webhook and Google Sheets have no remote account or category list, so you t
 - Destination icons on Home and in the destination list, so you can see where transactions are going
 - App lock: off, fingerprint with a PIN as backup, or PIN only. The app locks again after a grace period of immediately, 30 seconds, 1 minute or 5 minutes in the background
 - Backup and restore to a file on the phone or to the app's own folder in Google Drive, optionally encrypted. Encrypted backups use AES-256-GCM, with the key derived from your password by PBKDF2-HMAC-SHA256 (600,000 rounds, random salt). See [docs/backup.md](docs/backup.md)
+- First-run setup wizard: welcome (with **Restore from backup**), destination, permissions (notification access is required), apps (with default-rule import where a preset exists), optional Claude key, optional app lock, then done. Run it again from **Settings → Tools → Run setup again**. Installs that already have data skip it on upgrade
 - Optional location tagging for transactions
 - A notification for each processed notification: recorded, waiting for approval, skipped, or failed (including sends that fail)
 - Foreground keep-alive service so capture survives battery optimisation
@@ -52,6 +53,8 @@ CSV, Webhook and Google Sheets have no remote account or category list, so you t
 - **Settings → About** links to the project on GitHub
 
 ## Setup
+
+The setup wizard opens on first launch and walks through steps 2 to 4 below. You can also do them later from Settings.
 
 1. Build and install with Android Studio or `./gradlew installDebug` (requires a device or emulator on the project's `minSdk`).
 2. In **Settings → Destination**, choose a destination, enter its details and tap **Test connection**. Setup notes for some destinations are below.
