@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ynab_field_token">Personal access token</string>
+    <string name="ynab_hint_token">Create one in YNAB under Account Settings, then Developer Settings. It is stored on this phone only.</string>
+    <string name="ynab_field_budget">Budget</string>
+    <string name="ynab_hint_budget">The budgets your token can see. Transactions go to the one you pick. Test connection lists its accounts and categories.</string>
+</resources>
