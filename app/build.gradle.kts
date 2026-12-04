@@ -20,6 +20,14 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Android OAuth client ID for Google Sheets sign-in, from ~/.gradle/gradle.properties or -P. The placeholder keeps
+        // the build working without it; the app then shows that sign-in is not set up. See docs/destinations/sheets.md.
+        resValue(
+            "string",
+            "google_oauth_client_id",
+            providers.gradleProperty("GOOGLE_OAUTH_CLIENT_ID").getOrElse("GOOGLE_OAUTH_UNSET"),
+        )
     }
 
     buildTypes {
@@ -36,6 +44,7 @@ android {
     }
     buildFeatures {
         compose = true
+        resValues = true
     }
     testOptions {
         unitTests.isReturnDefaultValues = false
@@ -71,6 +80,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.play.services.location)
+    implementation(libs.play.services.auth)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.android.compiler)

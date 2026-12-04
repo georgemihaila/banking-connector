@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sheets_field_spreadsheet">Spreadsheet</string>
+    <string name="sheets_hint_spreadsheet">Created by the app when you sign in. Each transaction is added as a row of the Transactions tab.</string>
+    <string name="sheets_field_accounts">Accounts</string>
+    <string name="sheets_field_categories">Categories</string>
+    <string name="sheets_hint_lists">Names you add here are written to the account and category columns. Save to refresh the choices in the app.</string>
+    <string name="sheets_hint_sign_in">Signs in with Google and asks only for access to files this app creates (drive.file). Save after signing in.</string>
+    <string name="sheets_sign_in">Sign in with Google and create spreadsheet</string>
+    <string name="sheets_sign_in_again">Sign in again</string>
+    <string name="sheets_signed_in">Signed in. The spreadsheet is already set up.</string>
+    <string name="sheets_created">Spreadsheet created. Save to keep it.</string>
+    <string name="sheets_not_configured">Google sign-in is not set up in this build. The developer must set GOOGLE_OAUTH_CLIENT_ID.</string>
+    <string name="sheets_error_sign_in_again">Google Sheets needs you to sign in again. Tap Sign in again in these settings.</string>
+    <string name="sheets_error_google_failed">Google sign-in failed (code %1$d). Check the Google sign-in set-up, or sign in again in these settings.</string>
+</resources>
