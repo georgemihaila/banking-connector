@@ -1,6 +1,7 @@
 package com.example.moneymatterconnector.ui.settings
 
 import com.example.moneymatterconnector.ui.components.CardListItem
+import com.example.moneymatterconnector.ui.components.DestinationIcon
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,6 @@ import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
@@ -175,7 +175,7 @@ fun SettingsContent(
             item { SectionTitle(stringResource(R.string.settings_group_account)) }
             item {
                 SettingsRow(
-                    icon = Icons.Filled.SwapHoriz,
+                    leading = { DestinationIcon(state.destinationType, size = 32.dp) },
                     title = stringResource(R.string.settings_destination),
                     supporting = destinationSummary(state),
                     onClick = onOpenDestinations,
@@ -300,11 +300,25 @@ private fun SettingsRow(
     title: String,
     supporting: String,
     onClick: (() -> Unit)?,
+) = SettingsRow(
+    leading = { Icon(icon, contentDescription = null) },
+    title = title,
+    supporting = supporting,
+    onClick = onClick,
+)
+
+/** The same row with any leading content, such as a destination's icon. */
+@Composable
+private fun SettingsRow(
+    leading: @Composable () -> Unit,
+    title: String,
+    supporting: String,
+    onClick: (() -> Unit)?,
 ) {
     CardListItem(
         modifier = Modifier,
         onClick = onClick,
-        leading = { Icon(icon, contentDescription = null) },
+        leading = leading,
         headline = { Text(title) },
         supporting = { Text(supporting, maxLines = 2) },
     )

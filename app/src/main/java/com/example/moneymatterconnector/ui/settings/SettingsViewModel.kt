@@ -10,6 +10,7 @@ import com.example.moneymatterconnector.data.repository.ServerStatus
 import com.example.moneymatterconnector.data.repository.SettingsRepository
 import com.example.moneymatterconnector.data.repository.SettingsSnapshot
 import com.example.moneymatterconnector.destination.DestinationText
+import com.example.moneymatterconnector.destination.DestinationType
 import com.example.moneymatterconnector.net.Account
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +24,7 @@ import javax.inject.Inject
 data class SettingsUiState(
     /** The active destination's name and whether it is set up and reachable, for the Destination row. */
     val destinationName: String,
+    val destinationType: DestinationType,
     val destinationConfigured: Boolean,
     val destinationStatus: ServerStatus,
     /** Hidden for a destination with no accounts (for example a CSV file), unless accounts were loaded. */
@@ -42,6 +44,7 @@ private class DeviceState(val listening: Boolean, val batteryOk: Boolean)
 
 private fun uiStateOf(s: SettingsSnapshot, d: DeviceState, name: String, status: ServerStatus) = SettingsUiState(
     destinationName = name,
+    destinationType = s.activeDestination,
     destinationConfigured = s.activeConfigured,
     destinationStatus = status,
     showDefaultAccount = s.activeRequiresAccount || s.accounts.isNotEmpty(),

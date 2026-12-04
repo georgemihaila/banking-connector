@@ -36,6 +36,7 @@ import com.example.moneymatterconnector.destination.DestinationProvider
 import com.example.moneymatterconnector.destination.FieldKind
 import com.example.moneymatterconnector.destination.LocalList
 import com.example.moneymatterconnector.ui.components.ConfirmDialog
+import com.example.moneymatterconnector.ui.components.DestinationIcon
 import com.example.moneymatterconnector.ui.components.FormColumn
 import com.example.moneymatterconnector.ui.components.MutedText
 import com.example.moneymatterconnector.ui.components.PasswordField
@@ -94,10 +95,12 @@ private fun DestinationSettingsContent(
     ) { padding ->
         if (!state.available) {
             FormColumn(padding) {
+                DestinationHeader(state)
                 MutedText(stringResource(R.string.destination_unavailable))
             }
         } else {
             FormColumn(padding) {
+                DestinationHeader(state)
                 MutedText(stringResource(if (state.active) R.string.destination_is_active else R.string.destination_not_active))
                 state.fields.forEach { field ->
                     FieldInput(
@@ -146,6 +149,15 @@ private fun DestinationSettingsContent(
             onDismiss = onCancelRemove,
             destructive = true,
         )
+    }
+}
+
+/** The destination's icon and name at the top of its page. */
+@Composable
+private fun DestinationHeader(state: DestinationFormState) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        DestinationIcon(state.type, size = 56.dp)
+        Text(state.name, style = MaterialTheme.typography.titleLarge)
     }
 }
 
