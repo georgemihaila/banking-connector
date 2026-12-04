@@ -19,7 +19,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
@@ -51,6 +51,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.ReviewMode
+import com.example.moneymatterconnector.data.repository.ServerStatus
 import com.example.moneymatterconnector.ui.components.SectionTitle
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
 import com.example.moneymatterconnector.ui.components.listContentPadding
@@ -61,13 +62,13 @@ import com.example.moneymatterconnector.ui.components.reviewModeLabel
 private enum class SettingsDialog { DEFAULT_ACCOUNT, REVIEW_MODE, CURRENCY, DEDUP }
 
 /**
- * The settings list. Grouped rows show the current value under each title. Server and Claude open their own
+ * The settings list. Grouped rows show the current value under each title. Destination and Claude open their own
  * pages; the small choices (default account, review mode, currency, duplicate window) open a dialog.
  */
 @Composable
 fun SettingsScreen(
     vm: SettingsViewModel = hiltViewModel(),
-    onOpenServer: () -> Unit,
+    onOpenDestinations: () -> Unit,
     onOpenClaude: () -> Unit,
     onOpenSimulate: () -> Unit,
 ) {
@@ -80,7 +81,7 @@ fun SettingsScreen(
     SettingsContent(
         state = state,
         appVersion = appVersion,
-        onOpenServer = onOpenServer,
+        onOpenDestinations = onOpenDestinations,
         onOpenClaude = onOpenClaude,
         onOpenSimulate = onOpenSimulate,
         onSetDefaultAccount = vm::setDefaultAccount,
@@ -98,7 +99,7 @@ fun SettingsScreen(
 fun SettingsContent(
     state: SettingsUiState,
     appVersion: String,
-    onOpenServer: () -> Unit,
+    onOpenDestinations: () -> Unit,
     onOpenClaude: () -> Unit,
     onOpenSimulate: () -> Unit,
     onSetDefaultAccount: (String?) -> Unit,
@@ -168,17 +169,13 @@ fun SettingsContent(
             item { SectionTitle(stringResource(R.string.settings_group_account)) }
             item {
                 SettingsRow(
-                    icon = Icons.Filled.Dns,
-                    title = stringResource(R.string.settings_server),
-                    supporting = when {
-                        state.serverUrl.isBlank() -> notSet
-                        state.accounts.isNotEmpty() -> stringResource(R.string.settings_server_connected, state.serverUrl)
-                        else -> state.serverUrl
-                    },
-                    onClick = onOpenServer,
+                    icon = Icons.Filled.SwapHoriz,
+                    title = stringResource(R.string.settings_destination),
+                    supporting = destinationSummary(state),
+                    onClick = onOpenDestinations,
                 )
             }
-            item {
+            if (state.showDefaultAccount) item {
                 SettingsRow(
                     icon = Icons.Filled.AccountBalanceWallet,
                     title = stringResource(R.string.settings_default_account),
@@ -266,6 +263,19 @@ fun SettingsContent(
                 )
             }
         }
+    }
+}
+
+/** The Destination row's second line: the active destination's name, with its last known status. */
+@Composable
+private fun destinationSummary(state: SettingsUiState): String {
+    val name = state.destinationName
+    if (!state.destinationConfigured) return stringResource(R.string.home_server_not_set_up, name)
+    return when (state.destinationStatus) {
+        ServerStatus.Unknown, ServerStatus.NotSetUp -> name
+        ServerStatus.Connected -> stringResource(R.string.home_server_connected, name)
+        is ServerStatus.Unreachable -> stringResource(R.string.home_server_unreachable, name)
+        is ServerStatus.Rejected -> stringResource(R.string.home_server_rejected, name)
     }
 }
 

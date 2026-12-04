@@ -3,8 +3,8 @@ package com.example.moneymatterconnector.data.repository
 import com.example.moneymatterconnector.data.ReviewMode
 import com.example.moneymatterconnector.data.Settings
 import com.example.moneymatterconnector.destination.Catalog
+import com.example.moneymatterconnector.destination.DestinationRegistry
 import com.example.moneymatterconnector.destination.DestinationType
-import com.example.moneymatterconnector.destination.moneymatter.MoneyMatterProvider
 import com.example.moneymatterconnector.di.ApplicationScope
 import com.example.moneymatterconnector.net.Account
 import com.example.moneymatterconnector.net.Category
@@ -23,16 +23,16 @@ import javax.inject.Singleton
  * [activeCatalog] and [defaultAccountId] belong to the active destination.
  */
 data class SettingsSnapshot(
-    /** The MoneyMatter server form. Still shown on its own page until the destinations screens replace it. */
-    val serverUrl: String,
-    val email: String,
-    val password: String,
     val claudeKey: String,
     val claudeModel: String,
     val claudeSystemPrompt: String,
     val claudeRegexPrompt: String,
     val defaultCurrency: String,
     val activeDestination: DestinationType,
+    /** The destinations that have every required field saved. */
+    val configured: Set<DestinationType>,
+    /** Whether the active destination needs an account for each transaction. False hides the account choices. */
+    val activeRequiresAccount: Boolean,
     val defaultAccountId: String?,
     val reviewMode: ReviewMode,
     val dedupMinutes: Int,
@@ -42,13 +42,14 @@ data class SettingsSnapshot(
     val accounts: List<Account> get() = activeCatalog.accounts
     val categories: List<Category> get() = activeCatalog.categories
     val hasClaude: Boolean get() = claudeKey.isNotBlank()
-    val hasServer: Boolean get() = serverUrl.isNotBlank() && email.isNotBlank() && password.isNotBlank()
+    val activeConfigured: Boolean get() = activeDestination in configured
 }
 
 /** Settings as a state flow, updated whenever any setting changes, plus the setters the screens use. */
 @Singleton
 class SettingsRepository @Inject constructor(
     private val settings: Settings,
+    private val registry: DestinationRegistry,
     @ApplicationScope scope: CoroutineScope,
 ) {
     /** Re-read on a background thread after each change. The read decrypts every setting, so it stays off the main thread. */
@@ -70,21 +71,6 @@ class SettingsRepository @Inject constructor(
     val activeDestination: StateFlow<DestinationType> = settings.activeDestinationChanges
         .flowOn(Dispatchers.IO)
         .stateIn(scope, SharingStarted.Eagerly, settings.activeDestination)
-
-    /**
-     * Saves the MoneyMatter server address and sign-in. The tag on the old server no longer applies, so the
-     * destination forgets it (see [Settings.saveConfig]).
-     */
-    fun saveServer(url: String, email: String, password: String) {
-        settings.saveConfig(
-            DestinationType.MONEYMATTER,
-            mapOf(
-                MoneyMatterProvider.KEY_URL to url.trim().trimEnd('/'),
-                MoneyMatterProvider.KEY_EMAIL to email.trim(),
-                MoneyMatterProvider.KEY_PASSWORD to password,
-            ),
-        )
-    }
 
     fun saveClaude(key: String, model: String, systemPrompt: String, regexPrompt: String) {
         settings.claudeKey = key
@@ -111,17 +97,15 @@ class SettingsRepository @Inject constructor(
 
     private fun read(): SettingsSnapshot {
         val active = settings.activeDestination
-        val server = settings.config(DestinationType.MONEYMATTER)
         return SettingsSnapshot(
-            serverUrl = server[MoneyMatterProvider.KEY_URL].orEmpty(),
-            email = server[MoneyMatterProvider.KEY_EMAIL].orEmpty(),
-            password = server[MoneyMatterProvider.KEY_PASSWORD].orEmpty(),
             claudeKey = settings.claudeKey,
             claudeModel = settings.claudeModel,
             claudeSystemPrompt = settings.claudeSystemPrompt,
             claudeRegexPrompt = settings.claudeRegexPrompt,
             defaultCurrency = settings.defaultCurrency,
             activeDestination = active,
+            configured = DestinationType.entries.filter { registry.isConfigured(it) }.toSet(),
+            activeRequiresAccount = registry.provider(active)?.capabilities?.requiresAccount ?: true,
             defaultAccountId = settings.defaultAccountId(active),
             reviewMode = settings.reviewMode,
             dedupMinutes = settings.dedupMinutes,

@@ -146,6 +146,7 @@ fun AppsContent(
                         app = m,
                         accountName = if (m.accountId == null) null else accounts.nameOf(m.accountId),
                         defaultName = accounts.nameOf(defaultAccountId),
+                        showAccount = state.requiresAccount || accounts.isNotEmpty(),
                         hasAccounts = accounts.isNotEmpty(),
                         onToggle = { onSetEnabled(InstalledApp(m.packageName, m.label), false) },
                         onOpenAccount = { accountFor = m },
@@ -190,6 +191,7 @@ private fun MonitoredAppRow(
     app: MonitoredApp,
     accountName: String?,
     defaultName: String?,
+    showAccount: Boolean,
     hasAccounts: Boolean,
     onToggle: () -> Unit,
     onOpenAccount: () -> Unit,
@@ -208,7 +210,9 @@ private fun MonitoredAppRow(
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (!hasAccounts) {
+                if (!showAccount) {
+                    // The destination takes no account, so there is nothing to pick for this app.
+                } else if (!hasAccounts) {
                     Text(stringResource(R.string.apps_load_accounts_hint), style = MaterialTheme.typography.bodySmall)
                 } else {
                     Row(

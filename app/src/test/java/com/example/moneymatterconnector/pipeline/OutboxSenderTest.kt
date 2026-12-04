@@ -48,6 +48,7 @@ class OutboxSenderTest {
         override val type: DestinationType,
         private val destination: Destination,
     ) : DestinationProvider {
+        override val capabilities = destination.capabilities
         override val fields = listOf(ConfigField("token", R.string.destination_name_ynab, FieldKind.SECRET))
         override fun create(values: Map<String, String>, memo: DestinationMemo): Destination = destination
     }

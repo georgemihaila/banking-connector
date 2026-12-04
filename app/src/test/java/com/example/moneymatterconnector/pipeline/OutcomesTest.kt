@@ -124,7 +124,7 @@ class OutcomesTest {
 
     @Test
     fun failedSendSaysItWillRetry() {
-        val outcome = Outcomes.sendFailed(transaction(), "MoneyMatter", "The server could not be reached.")
+        val outcome = Outcomes.sendFailed(transaction(), "Not sent to MoneyMatter", "The server could not be reached.")
         assertEquals(OutcomeKind.FAILED, outcome.kind)
         assertEquals("Not sent to MoneyMatter", outcome.title)
         assertTrue(outcome.text.endsWith("Will retry."))

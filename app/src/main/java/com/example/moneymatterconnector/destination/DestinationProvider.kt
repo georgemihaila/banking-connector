@@ -38,6 +38,9 @@ data class Choice(val id: String, val label: String)
  */
 interface DestinationProvider {
     val type: DestinationType
+
+    /** What the destination can do. Known before it is set up, so the screens can ask the right questions. */
+    val capabilities: Capabilities
     val fields: List<ConfigField>
 
     /** Builds a destination from its saved values. [memo] keeps small facts between sends, such as a cached tag id. */

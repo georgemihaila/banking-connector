@@ -95,6 +95,13 @@ class Settings(context: Context) : DestinationSettings {
         }
     }
 
+    override fun clearConfig(type: DestinationType) {
+        prefs.edit {
+            remove(DestinationKeys.config(type))
+            remove(DestinationKeys.memo(type))
+        }
+    }
+
     override fun catalog(type: DestinationType): Catalog = Catalog(
         accounts = DestinationJson.decodeAccounts(prefs.getString(DestinationKeys.accounts(type), null)),
         categories = DestinationJson.decodeCategories(prefs.getString(DestinationKeys.categories(type), null)),

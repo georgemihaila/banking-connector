@@ -50,21 +50,23 @@ import com.example.moneymatterconnector.ui.MainViewModel
 import com.example.moneymatterconnector.ui.navigation.OpenTarget
 import com.example.moneymatterconnector.ui.apps.AppsScreen
 import com.example.moneymatterconnector.ui.components.LocalSnackbarHostState
+import com.example.moneymatterconnector.ui.destinations.DestinationSettingsScreen
+import com.example.moneymatterconnector.ui.destinations.DestinationsScreen
 import com.example.moneymatterconnector.ui.home.HomeScreen
 import com.example.moneymatterconnector.ui.inbox.InboxScreen
 import com.example.moneymatterconnector.ui.navigation.AppsRoute
+import com.example.moneymatterconnector.ui.navigation.DestinationSettingsRoute
+import com.example.moneymatterconnector.ui.navigation.DestinationsRoute
 import com.example.moneymatterconnector.ui.navigation.HomeRoute
 import com.example.moneymatterconnector.ui.navigation.InboxRoute
 import com.example.moneymatterconnector.ui.navigation.RuleEditorRoute
 import com.example.moneymatterconnector.ui.navigation.RulesRoute
 import com.example.moneymatterconnector.ui.navigation.SettingsClaudeRoute
 import com.example.moneymatterconnector.ui.navigation.SettingsRoute
-import com.example.moneymatterconnector.ui.navigation.SettingsServerRoute
 import com.example.moneymatterconnector.ui.navigation.SimulateRoute
 import com.example.moneymatterconnector.ui.rules.RuleEditorScreen
 import com.example.moneymatterconnector.ui.rules.RulesScreen
 import com.example.moneymatterconnector.ui.settings.ClaudeSettingsScreen
-import com.example.moneymatterconnector.ui.settings.ServerSettingsScreen
 import com.example.moneymatterconnector.ui.settings.SettingsScreen
 import com.example.moneymatterconnector.ui.settings.SimulateScreen
 import com.example.moneymatterconnector.ui.theme.MoneymatterConnectorTheme
@@ -187,7 +189,7 @@ fun MoneymatterConnectorApp(
                 }
                 composable<SettingsRoute> {
                     SettingsScreen(
-                        onOpenServer = { nav.navigate(SettingsServerRoute) },
+                        onOpenDestinations = { nav.navigate(DestinationsRoute) },
                         onOpenClaude = { nav.navigate(SettingsClaudeRoute) },
                         onOpenSimulate = { nav.navigate(SimulateRoute) },
                     )
@@ -195,7 +197,13 @@ fun MoneymatterConnectorApp(
                 composable<RuleEditorRoute> {
                     RuleEditorScreen(onBack = { nav.popBackStack() })
                 }
-                composable<SettingsServerRoute> { ServerSettingsScreen(onBack = { nav.popBackStack() }) }
+                composable<DestinationsRoute> {
+                    DestinationsScreen(
+                        onBack = { nav.popBackStack() },
+                        onOpen = { type -> nav.navigate(DestinationSettingsRoute(type.name)) },
+                    )
+                }
+                composable<DestinationSettingsRoute> { DestinationSettingsScreen(onBack = { nav.popBackStack() }) }
                 composable<SettingsClaudeRoute> { ClaudeSettingsScreen(onBack = { nav.popBackStack() }) }
                 composable<SimulateRoute> { SimulateScreen(onBack = { nav.popBackStack() }) }
             }
