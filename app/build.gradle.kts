@@ -20,13 +20,13 @@ fun signingValue(name: String): String? =
 val releaseKeystorePath: String? = signingValue("ANDROID_KEYSTORE_PATH")
 
 android {
-    namespace = "com.example.moneymatterconnector"
+    namespace = "com.example.bankingconnector"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.moneymatterconnector"
+        applicationId = "com.example.bankingconnector"
         minSdk = 37
         targetSdk = 37
         versionCode = ciVersionCode

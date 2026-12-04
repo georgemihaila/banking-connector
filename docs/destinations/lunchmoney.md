@@ -1,6 +1,6 @@
 # Lunch Money destination
 
-Written 2026-12-04, Phase 5. Code: `app/src/main/java/com/example/moneymatterconnector/destination/lunchmoney/`.
+Written 2026-12-04, Phase 5. Code: `app/src/main/java/com/example/bankingconnector/destination/lunchmoney/`.
 
 ## Version used
 

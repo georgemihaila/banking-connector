@@ -16,16 +16,16 @@ The package name is the Android application id of the bank's app, such as `com.e
 
 ## 2. Write the rules
 
-Create one file under `app/src/main/java/com/example/moneymatterconnector/domain/presets/banks/`, for example
+Create one file under `app/src/main/java/com/example/bankingconnector/domain/presets/banks/`, for example
 `ExampleBank.kt`:
 
 ```kotlin
-package com.example.moneymatterconnector.domain.presets.banks
+package com.example.bankingconnector.domain.presets.banks
 
-import com.example.moneymatterconnector.data.TxType
-import com.example.moneymatterconnector.domain.presets.BankPreset
-import com.example.moneymatterconnector.domain.presets.PresetRule
-import com.example.moneymatterconnector.domain.presets.PresetSample
+import com.example.bankingconnector.data.TxType
+import com.example.bankingconnector.domain.presets.BankPreset
+import com.example.bankingconnector.domain.presets.PresetRule
+import com.example.bankingconnector.domain.presets.PresetSample
 
 val ExampleBankPreset = BankPreset(
     packageName = "com.example.bank",
@@ -79,7 +79,7 @@ Each rule needs at least one `PresetSample`: a real notification text, with the 
 Open `domain/presets/BankPresets.kt`, import your preset and add it to `all`:
 
 ```kotlin
-import com.example.moneymatterconnector.domain.presets.banks.ExampleBankPreset
+import com.example.bankingconnector.domain.presets.banks.ExampleBankPreset
 
 val all: List<BankPreset> = listOf(
     ExampleBankPreset,

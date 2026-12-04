@@ -3,7 +3,7 @@
 Sources: RFC 4180, "Common Format and MIME Type for Comma-Separated Values (CSV) Files", https://www.rfc-editor.org/rfc/rfc4180.
 Android: the Storage Access Framework (`ACTION_CREATE_DOCUMENT`, `ContentResolver.takePersistableUriPermission`).
 Neither was fetched in this phase (no network); the notes below follow the RFC text and the platform behaviour as known.
-Written 2026-12-04, Phase 2. Code: `app/src/main/java/com/example/moneymatterconnector/destination/csv/`.
+Written 2026-12-04, Phase 2. Code: `app/src/main/java/com/example/bankingconnector/destination/csv/`.
 
 ## Settings
 

@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Moneymatter.Connector"
+rootProject.name = "Banking.Connector"
 include(":app")

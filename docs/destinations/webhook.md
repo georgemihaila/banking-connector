@@ -1,7 +1,7 @@
 # Webhook destination
 
 Source: this app's own contract. There is no external API to fetch, so nothing was fetched from the web.
-Written 2026-12-04, Phase 1. Code: `app/src/main/java/com/example/moneymatterconnector/destination/webhook/`.
+Written 2026-12-04, Phase 1. Code: `app/src/main/java/com/example/bankingconnector/destination/webhook/`.
 
 ## Settings
 

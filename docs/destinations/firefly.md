@@ -1,6 +1,6 @@
 # Firefly III destination
 
-Written 2026-12-04, Phase 3. Code: `app/src/main/java/com/example/moneymatterconnector/destination/firefly/`.
+Written 2026-12-04, Phase 3. Code: `app/src/main/java/com/example/bankingconnector/destination/firefly/`.
 
 ## Sources
 

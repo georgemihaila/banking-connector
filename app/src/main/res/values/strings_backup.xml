@@ -46,7 +46,7 @@
     <string name="backup_uploaded">Backup uploaded to Google Drive.</string>
     <string name="backup_error_password_short">Use a password of at least 8 characters.</string>
     <string name="backup_error_password_mismatch">The two passwords do not match.</string>
-    <string name="backup_error_not_backup">This is not a MoneyMatter Connector backup.</string>
+    <string name="backup_error_not_backup">This is not a Banking connector backup.</string>
     <string name="backup_error_newer_version">This backup was made by a newer version of the app. Update the app to restore it.</string>
     <string name="backup_error_damaged">This backup is damaged, or it holds values this version of the app cannot read.</string>
     <string name="backup_error_password_required">This backup is encrypted. Enter its password.</string>

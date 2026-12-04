@@ -1,6 +1,6 @@
 # MoneyMatter destination
 
-Source: the app's own client, `app/src/main/java/com/example/moneymatterconnector/destination/moneymatter/MoneyMatterClient.kt`.
+Source: the app's own client, `app/src/main/java/com/example/bankingconnector/destination/moneymatter/MoneyMatterClient.kt`.
 There is no public API spec for MoneyMatter, so these notes describe the calls the app makes. Written 2026-12-04, Phase 0a.
 Nothing was fetched from the web for this phase.
 

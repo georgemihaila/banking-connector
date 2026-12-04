@@ -1,6 +1,6 @@
 # Google Sheets destination
 
-Written 2026-12-04, Phase 8. Code: `app/src/main/java/com/example/moneymatterconnector/destination/sheets/`.
+Written 2026-12-04, Phase 8. Code: `app/src/main/java/com/example/bankingconnector/destination/sheets/`.
 
 ## Sources
 
@@ -37,7 +37,7 @@ Not fetched: https://developers.google.com/workspace/sheets/api/guides/authorize
 ### Set-up (the user does this once)
 
 1. In Google Cloud, create a project, complete the OAuth consent screen (app name, support email, privacy policy URL).
-2. Create an **Android** OAuth client with package name `com.example.moneymatterconnector` and the SHA-1 of the signing
+2. Create an **Android** OAuth client with package name `com.example.bankingconnector` and the SHA-1 of the signing
    certificate used for the build (for a debug build, the debug keystore SHA-1; for a release build, the Play app
    signing SHA-1 if Play signs the app).
 3. Put the client ID into `~/.gradle/gradle.properties`: `GOOGLE_OAUTH_CLIENT_ID=<client id>`. Without it the build

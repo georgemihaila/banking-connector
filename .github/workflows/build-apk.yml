@@ -99,7 +99,7 @@ jobs:
           fi
           ./gradlew "$TASK" "${ARGS[@]}"
           # Copy to a versioned name so the artifact and release asset are identifiable.
-          OUT_NAME="moneymatter-connector-1.0.$RUN_NUMBER.apk"
+          OUT_NAME="banking-connector-1.0.$RUN_NUMBER.apk"
           cp "$APK" "$RUNNER_TEMP/$OUT_NAME"
           echo "apk_path=$RUNNER_TEMP/$OUT_NAME" >> "$GITHUB_OUTPUT"
           echo "apk_name=$OUT_NAME" >> "$GITHUB_OUTPUT"
