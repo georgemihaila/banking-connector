@@ -98,9 +98,10 @@ class NotificationProcessor @Inject constructor(
 
         if (!result.isTransaction) {
             // Remember the pattern so similar notifications are ignored without calling Claude again.
+            // The new rule already counts this notification as its first match; nothing else bumps it for it.
             val ruleId = result.regex?.takeIf { problem == null }?.let {
                 db.rules().insertRule(
-                    ParseRule.ai(n.packageName, it, TxType.IGNORE, categoryId = null, trusted = true),
+                    ParseRule.fromNotification(n.packageName, it, TxType.IGNORE, categoryId = null, trusted = true),
                     target,
                 )
             }
@@ -121,8 +122,12 @@ class NotificationProcessor @Inject constructor(
         // The AI regex is only kept if it reproduces the amount on this very notification.
         val regex = result.regex
         val rule = if (regex != null && problem == null) {
-            // Untrusted until you approve the transaction.
-            val id = db.rules().insertRule(ParseRule.ai(n.packageName, regex, type, categoryId, trusted = false), target)
+            // Untrusted until you approve the transaction. It starts at one hit for this notification, so
+            // record() below must not hit it again.
+            val id = db.rules().insertRule(
+                ParseRule.fromNotification(n.packageName, regex, type, categoryId, trusted = false),
+                target,
+            )
             db.rules().get(id, target)
         } else null
 

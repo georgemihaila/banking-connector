@@ -160,6 +160,18 @@ data class ParseRule(
             transferAccountId = transferAccountId,
             createdAt = System.currentTimeMillis(),
         )
+
+        /**
+         * A rule Claude wrote while reading a notification. That notification already matched it, so the rule
+         * starts at one hit. Rules saved by hand or from the editor's example keep the [ai] count of zero.
+         */
+        fun fromNotification(
+            packageName: String,
+            pattern: String,
+            type: TxType,
+            categoryId: String?,
+            trusted: Boolean,
+        ): ParseRule = ai(packageName, pattern, type, categoryId, trusted).copy(hitCount = 1)
     }
 }
 
