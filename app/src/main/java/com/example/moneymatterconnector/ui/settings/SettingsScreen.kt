@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.BatterySaver
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.FactCheck
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,6 +62,9 @@ import com.example.moneymatterconnector.ui.components.rememberResumeKey
 import com.example.moneymatterconnector.ui.components.reviewModeLabel
 
 private enum class SettingsDialog { DEFAULT_ACCOUNT, REVIEW_MODE, CURRENCY, DEDUP }
+
+/** Project page opened from the About section. */
+private const val SOURCE_URL = "https://github.com/georgemihaila/moneymatter-connector"
 
 /**
  * The settings list. Grouped rows show the current value under each title. Destination and Claude open their own
@@ -112,6 +117,7 @@ fun SettingsContent(
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
     val defaultAccountName = state.accounts.nameOf(state.defaultAccountId)
     val notSet = stringResource(R.string.not_set)
+    val uriHandler = LocalUriHandler.current
 
     when (dialog) {
         SettingsDialog.DEFAULT_ACCOUNT -> ChoiceDialog(
@@ -260,6 +266,14 @@ fun SettingsContent(
                     title = stringResource(R.string.settings_app_version),
                     supporting = appVersion.ifBlank { notSet },
                     onClick = null,
+                )
+            }
+            item {
+                SettingsRow(
+                    icon = Icons.Filled.Code,
+                    title = stringResource(R.string.settings_source_code),
+                    supporting = SOURCE_URL.removePrefix("https://"),
+                    onClick = { uriHandler.openUri(SOURCE_URL) },
                 )
             }
         }
