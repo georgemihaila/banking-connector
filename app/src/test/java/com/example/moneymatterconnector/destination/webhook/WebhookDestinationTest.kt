@@ -107,8 +107,8 @@ class WebhookDestinationTest {
         assertEquals("mmc-install001-42", body["externalId"]!!.jsonPrimitive.content)
         assertEquals("42", body["id"]!!.jsonPrimitive.content)
         assertEquals("EXPENSE", body["type"]!!.jsonPrimitive.content)
-        assertEquals("1250", body["amountMinor"]!!.jsonPrimitive.content)
-        assertEquals("12.50", body["amount"]!!.jsonPrimitive.content)
+        assertEquals("-1250", body["amountMinor"]!!.jsonPrimitive.content)
+        assertEquals("-12.50", body["amount"]!!.jsonPrimitive.content)
         assertEquals("RON", body["currency"]!!.jsonPrimitive.content)
         assertEquals("Shop", body["merchant"]!!.jsonPrimitive.content)
         assertEquals("1234", body["cardLast4"]!!.jsonPrimitive.content)
@@ -118,6 +118,30 @@ class WebhookDestinationTest {
         assertEquals("Card payment at Shop", body["note"]!!.jsonPrimitive.content)
         assertEquals("44.4", body["location"]!!.jsonObject["latitude"]!!.jsonPrimitive.content)
         assertEquals("26.1", body["location"]!!.jsonObject["longitude"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun anExpenseIsSentWithANegativeAmountInBothFields() = runTest {
+        server.enqueue(json())
+
+        destination().send(transaction(type = TxType.EXPENSE))
+
+        val body = bodyOf(received())
+        assertEquals("EXPENSE", body["type"]!!.jsonPrimitive.content)
+        assertEquals("-1250", body["amountMinor"]!!.jsonPrimitive.content)
+        assertEquals("-12.50", body["amount"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun anIncomeIsSentWithAPositiveAmountInBothFields() = runTest {
+        server.enqueue(json())
+
+        destination().send(transaction(type = TxType.INCOME))
+
+        val body = bodyOf(received())
+        assertEquals("INCOME", body["type"]!!.jsonPrimitive.content)
+        assertEquals("1250", body["amountMinor"]!!.jsonPrimitive.content)
+        assertEquals("12.50", body["amount"]!!.jsonPrimitive.content)
     }
 
     @Test
@@ -134,7 +158,9 @@ class WebhookDestinationTest {
         assertTrue(income["accountId"] is JsonNull)
         assertTrue(income["categoryId"] is JsonNull)
         assertTrue(income["location"] is JsonNull)
-        assertEquals("TRANSFER", bodyOf(received())["type"]!!.jsonPrimitive.content)
+        val transfer = bodyOf(received())
+        assertEquals("TRANSFER", transfer["type"]!!.jsonPrimitive.content)
+        assertEquals("-1250", transfer["amountMinor"]!!.jsonPrimitive.content)
     }
 
     @Test

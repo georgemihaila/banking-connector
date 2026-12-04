@@ -30,8 +30,8 @@ test does not prove the server is reachable. The first real send is the proof.
   "externalId": "mmc-k3q9z2x7ab-42",
   "id": 42,
   "type": "EXPENSE",
-  "amountMinor": 1250,
-  "amount": "12.50",
+  "amountMinor": -1250,
+  "amount": "-12.50",
   "currency": "RON",
   "merchant": "Shop",
   "cardLast4": "1234",
@@ -49,8 +49,8 @@ test does not prove the server is reachable. The first real send is the proof.
 | `externalId` | string | `mmc-<install id>-<id>`. Stable for one transaction. Use it to ignore repeats. |
 | `id` | integer | The app's local transaction id. It restarts if the app is reinstalled, so pair it with `externalId` only within one install. |
 | `type` | string | `EXPENSE`, `INCOME` or `TRANSFER`. Transfers are sent as two separate legs, each with its own `externalId`. |
-| `amountMinor` | integer | Amount in minor units (cents for a 2-decimal currency). |
-| `amount` | string | The same amount in major units with two decimals, e.g. `"12.50"`. |
+| `amountMinor` | integer | Signed amount in minor units (cents for a 2-decimal currency). Income is positive. Expenses and transfer legs are negative. |
+| `amount` | string | The same signed amount in major units with two decimals, e.g. `"-12.50"`. |
 | `currency` | string | Currency code, e.g. `RON`. |
 | `merchant` | string or null | Merchant name, if one was found. |
 | `cardLast4` | string or null | Last four digits of the card, if found. |
@@ -60,14 +60,17 @@ test does not prove the server is reachable. The first real send is the proof.
 | `note` | string or null | The original notification text. No length limit is applied. |
 | `location` | object or null | `latitude` and `longitude` in degrees, when the phone recorded them. |
 
-Amount and sign: the amount is a magnitude. The app does not put a minus sign on expenses. Read the direction from
-`type`. Receivers should treat `amountMinor` as positive.
+Amount and sign: the amount is signed, the same way as the CSV, Google Sheets and Notion destinations.
+Income is positive. Expenses and transfer legs are negative. `amount` and `amountMinor` always carry the same sign,
+and `type` says which kind of transaction it is. A transfer is sent as two legs, and each leg is negative.
 
 Unknown fields may appear in later versions. Receivers should ignore fields they do not know.
 
 ### Versioning
 
 - `version` changes only when a field is removed or changes meaning. Adding a field keeps the same version.
+- Version 1 was first described with a positive amount. It was changed to a signed amount while it had no receivers,
+  and the version number was kept at 1. Receivers built from this document should read the sign as described above.
 - A receiver that understands only version 1 should reject any other value, or accept it knowing the layout may differ.
 
 ## Signature (HMAC-SHA256)

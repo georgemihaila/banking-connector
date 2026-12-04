@@ -91,7 +91,6 @@ Google sign-in needs an Android OAuth client that belongs to your own Google Clo
 - **Not tested against live services.** Every destination is tested only against mock servers, using fixtures based on the public API docs. Send one real transaction to each destination you use before relying on it.
 - **MoneyMatter can duplicate on retry.** MoneyMatter has no idempotency key, so a send that times out and is retried can create a second transaction.
 - **Possible duplicate after upgrade.** A row that timed out before the per-install idempotency key was added can be imported twice if it is retried after the upgrade.
-- **Open: amount sign convention.** Expenses are negative and income positive, but this has not been decided for every destination, so it may change.
 - **Open: CSV formula injection.** A merchant or note that starts with `=` can run as a formula when the CSV file is opened in a spreadsheet application. Not fixed yet. Google Sheets writes values as text, so a leading `=` should not be evaluated there (not yet confirmed on a live sheet).
 
 ## License

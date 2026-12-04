@@ -1,5 +1,6 @@
 package com.example.moneymatterconnector.destination.webhook
 
+import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.destination.Catalog
 import com.example.moneymatterconnector.destination.Destination
 import com.example.moneymatterconnector.destination.DestinationType
@@ -21,10 +22,12 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.math.BigDecimal
 import java.util.HexFormat
 import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import kotlin.math.abs
 
 /**
  * Sends each transaction as a JSON POST to an address the user chooses. The payload and the signature are
@@ -90,30 +93,38 @@ class WebhookDestination(
     }
 }
 
-/** The JSON body for one transaction. Version [VERSION] of the payload; see docs/destinations/webhook.md. */
-internal fun OutgoingTransaction.toWebhookJson(): JsonObject = buildJsonObject {
-    put("version", WebhookPayload.VERSION)
-    put("externalId", externalId)
-    put("id", id)
-    put("type", type.name)
-    put("amountMinor", amountMinor)
-    put("amount", amount.toPlainString())
-    put("currency", currency)
-    put("merchant", merchant)
-    put("cardLast4", cardLast4)
-    put("occurredAt", occurredAt)
-    put("accountId", accountId)
-    put("categoryId", categoryId)
-    put("note", note)
-    put(
-        "location",
-        location?.let { point ->
-            buildJsonObject {
-                put("latitude", point.latitude)
-                put("longitude", point.longitude)
-            }
-        } ?: JsonNull,
-    )
+/**
+ * The JSON body for one transaction. Version [VERSION] of the payload; see docs/destinations/webhook.md.
+ * The amounts are signed, as in the CSV, Sheets and Notion destinations: income is positive, and expenses and
+ * transfer legs are negative.
+ */
+internal fun OutgoingTransaction.toWebhookJson(): JsonObject {
+    val signedMinor = if (type == TxType.INCOME) abs(amountMinor) else -abs(amountMinor)
+    val signedAmount = BigDecimal(signedMinor).movePointLeft(2)
+    return buildJsonObject {
+        put("version", WebhookPayload.VERSION)
+        put("externalId", externalId)
+        put("id", id)
+        put("type", type.name)
+        put("amountMinor", signedMinor)
+        put("amount", signedAmount.toPlainString())
+        put("currency", currency)
+        put("merchant", merchant)
+        put("cardLast4", cardLast4)
+        put("occurredAt", occurredAt)
+        put("accountId", accountId)
+        put("categoryId", categoryId)
+        put("note", note)
+        put(
+            "location",
+            location?.let { point ->
+                buildJsonObject {
+                    put("latitude", point.latitude)
+                    put("longitude", point.longitude)
+                }
+            } ?: JsonNull,
+        )
+    }
 }
 
 object WebhookPayload {
