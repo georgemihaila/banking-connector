@@ -34,6 +34,7 @@ class FireflyProvider @Inject constructor() : DestinationProvider {
             remoteCategories = true,
             requiresAccount = true,
             supportsLocation = false,
+            supportsRemoteDelete = true,
         )
 
         const val KEY_URL = "url"

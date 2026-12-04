@@ -17,6 +17,8 @@ import com.example.bankingconnector.destination.ConfigField
 import com.example.bankingconnector.destination.DestinationRegistry
 import com.example.bankingconnector.destination.DestinationText
 import com.example.bankingconnector.destination.DestinationType
+import com.example.bankingconnector.net.ClaudeKeyCheck
+import com.example.bankingconnector.net.ClaudeKeyProblem
 import com.example.bankingconnector.destination.FieldKind
 import com.example.bankingconnector.security.AppLock
 import com.example.bankingconnector.security.AppLockClock
@@ -34,6 +36,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -69,7 +72,10 @@ class SetupViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun newVm(saved: SavedStateHandle = SavedStateHandle()) = SetupViewModel(
+    private fun newVm(
+        saved: SavedStateHandle = SavedStateHandle(),
+        claudeKeys: ClaudeKeyCheck = FakeClaudeKeyCheck(null),
+    ) = SetupViewModel(
         savedStateHandle = saved,
         setup = SetupRepository(store, NoDataProbe()),
         registry = registry,
@@ -79,6 +85,7 @@ class SetupViewModelTest {
         apps = apps,
         presets = PresetImporter(FakeRuleDao(), settings),
         appLock = appLock,
+        claudeKeys = claudeKeys,
     )
 
     /** A wizard that starts on [step], as if it had been left there. */
@@ -203,6 +210,45 @@ class SetupViewModelTest {
         assertFalse(vm.uiState.value.claudeKeySet)
         vm.saveClaudeKey("  sk-test  ")
         assertTrue(vm.uiState.value.claudeKeySet)
+    }
+
+    @Test
+    fun `a Claude key that Claude refuses stays in the step with the reason`() {
+        val vm = newVm(
+            SavedStateHandle(mapOf(SetupViewModel.KEY_STEP to SetupStep.CLAUDE.name)),
+            claudeKeys = FakeClaudeKeyCheck(ClaudeKeyProblem.REJECTED),
+        )
+        vm.submitClaudeKey("sk-bad")
+        assertEquals(SetupStep.CLAUDE, vm.step())
+        assertEquals(ClaudeKeyProblem.REJECTED, vm.uiState.value.claudeProblem)
+        assertFalse(vm.uiState.value.claudeKeySet)
+    }
+
+    @Test
+    fun `a Claude key that works is saved and the wizard moves on`() {
+        val vm = newVm(
+            SavedStateHandle(mapOf(SetupViewModel.KEY_STEP to SetupStep.CLAUDE.name)),
+            claudeKeys = FakeClaudeKeyCheck(null),
+        )
+        vm.submitClaudeKey("  sk-good  ")
+        assertEquals(SetupStep.PROTECT, vm.step())
+        assertTrue(vm.uiState.value.claudeKeySet)
+        assertNull(vm.uiState.value.claudeProblem)
+    }
+
+    @Test
+    fun `saving the destination from the wizard returns to the wizard, which moves on`() {
+        settings.saveConfig(ynab, mapOf("token" to "not-a-real-token"))
+        val saved = SavedStateHandle(mapOf(SetupViewModel.KEY_STEP to SetupStep.DESTINATION.name))
+        val vm = newVm(saved)
+        assertEquals(SetupStep.DESTINATION, vm.step())
+
+        saved[SetupViewModel.KEY_DESTINATION_SAVED] = true
+        assertEquals(SetupStep.PERMISSIONS, vm.step())
+    }
+
+    private class FakeClaudeKeyCheck(private val problem: ClaudeKeyProblem?) : ClaudeKeyCheck {
+        override suspend fun check(key: String): ClaudeKeyProblem? = problem
     }
 
     private class NoDataProbe : SetupProbe {

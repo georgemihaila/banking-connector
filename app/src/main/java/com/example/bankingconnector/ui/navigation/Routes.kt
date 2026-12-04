@@ -21,8 +21,11 @@ import kotlinx.serialization.Serializable
 /** The list of destinations, with the active one chosen. */
 @Serializable data object DestinationsRoute
 
-/** One destination's settings. [type] is the name of a [com.example.bankingconnector.destination.DestinationType]. */
-@Serializable data class DestinationSettingsRoute(val type: String)
+/**
+ * One destination's settings. [type] is the name of a [com.example.bankingconnector.destination.DestinationType].
+ * [fromSetup] is true when the wizard opened it: Save then returns to the wizard, which moves on to its next step.
+ */
+@Serializable data class DestinationSettingsRoute(val type: String, val fromSetup: Boolean = false)
 
 @Serializable data object SettingsClaudeRoute
 

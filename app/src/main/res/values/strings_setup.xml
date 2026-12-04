@@ -56,4 +56,6 @@
 
     <string name="setup_run_again">Run setup again</string>
     <string name="setup_run_again_supporting">Go through the destination, permissions, apps and app lock again.</string>
+    <string name="setup_claude_rejected">Claude did not accept this key. Check it and try again.</string>
+    <string name="setup_claude_unreachable">Couldn\'t reach Claude to check the key. Check the connection and try again, or skip this step.</string>
 </resources>

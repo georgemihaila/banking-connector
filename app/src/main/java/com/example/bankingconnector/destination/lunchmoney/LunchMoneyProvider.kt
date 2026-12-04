@@ -32,6 +32,7 @@ class LunchMoneyProvider @Inject constructor() : DestinationProvider {
             remoteCategories = true,
             requiresAccount = true,
             supportsLocation = false,
+            supportsRemoteDelete = true,
         )
 
         const val KEY_TOKEN = "token"

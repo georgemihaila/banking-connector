@@ -37,6 +37,7 @@ class MoneyMatterProvider @Inject constructor() : DestinationProvider {
             remoteCategories = true,
             requiresAccount = true,
             supportsLocation = true,
+            supportsRemoteDelete = true,
         )
 
         const val KEY_URL = "url"

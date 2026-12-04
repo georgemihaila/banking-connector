@@ -50,7 +50,11 @@ import com.example.bankingconnector.ui.components.SubPageScaffold
  * Test connection saves them and connects; Remove credentials deletes them after a confirmation.
  */
 @Composable
-fun DestinationSettingsScreen(vm: DestinationSettingsViewModel = hiltViewModel(), onBack: () -> Unit) {
+fun DestinationSettingsScreen(
+    vm: DestinationSettingsViewModel = hiltViewModel(),
+    onBack: () -> Unit,
+    onSaved: (() -> Unit)? = null,
+) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     DestinationSettingsContent(
         state = state,
@@ -60,7 +64,10 @@ fun DestinationSettingsScreen(vm: DestinationSettingsViewModel = hiltViewModel()
         onToggleReveal = vm::toggleReveal,
         onAddItem = vm::addListItem,
         onRemoveItem = vm::removeListItem,
-        onSave = vm::save,
+        onSave = {
+            vm.save()
+            onSaved?.invoke()
+        },
         onTestConnection = vm::testConnection,
         onAskRemove = vm::askRemove,
         onCancelRemove = vm::cancelRemove,

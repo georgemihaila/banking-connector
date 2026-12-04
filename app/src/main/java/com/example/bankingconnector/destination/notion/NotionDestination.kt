@@ -67,6 +67,10 @@ class NotionDestination(
         api.createPage(config.dataSourceId, propertiesOf(tx, mapping))
     }
 
+    override suspend fun deleteRemote(remoteId: String) {
+        withContext(Dispatchers.IO) { api.archivePage(remoteId) }
+    }
+
     /** The properties of one page. The amount is signed: money going out is negative, as in the other destinations. */
     private fun propertiesOf(tx: OutgoingTransaction, mapping: Mapping): JsonObject {
         val magnitude = tx.amount.abs()

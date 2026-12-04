@@ -120,8 +120,17 @@ class MoneyMatterClient(
                 tx.categoryId?.let { put("categoryId", it) }
             }
             val raw = postJson("/api/v1/transactions", body)
-            runCatching { LenientJson.parseToJsonElement(raw).jsonObject.unwrap().str("id") }.getOrNull()
+            runCatching { createdId(raw) }.getOrNull()
         }
+
+    /**
+     * Deletes the transaction [id] with DELETE /api/v1/transactions/{id}. MoneyMatter moves it to its Trash, where it
+     * can still be restored, and removes it for good later. Throws when the id is not one MoneyMatter would return.
+     */
+    suspend fun deleteTransaction(id: String) {
+        require(id.matches(Regex("[A-Za-z0-9_-]+"))) { "Not a MoneyMatter transaction id: $id" }
+        send(baseRequest("$baseUrl/api/v1/transactions/$id").delete())
+    }
 
     /** POSTs [body] to [path] with the session and returns the response text. */
     private suspend fun postJson(path: String, body: JsonObject): String =
@@ -144,6 +153,17 @@ class MoneyMatterClient(
     }
 
     private fun JsonObject.unwrap(): JsonObject = (this["response"] as? JsonObject) ?: this
+
+    /**
+     * The id of the transaction that was just created. MoneyMatter answers with the new transaction as the first item of
+     * an array under `response` (a transfer adds its other leg after it). An object under `response` is read the same way.
+     */
+    private fun createdId(raw: String): String? {
+        val root = LenientJson.parseToJsonElement(raw).jsonObject
+        val response = root["response"]
+        val first = (response as? JsonArray)?.firstOrNull() as? JsonObject ?: response as? JsonObject
+        return (first ?: root).str("id")
+    }
 
     private fun baseRequest(url: String): Request.Builder = Request.Builder()
         .url(url)

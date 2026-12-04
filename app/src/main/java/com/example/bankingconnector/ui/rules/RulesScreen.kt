@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -42,7 +43,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,8 +115,8 @@ fun RulesContent(
     var confirmDeleteSelected by remember { mutableStateOf(false) }
     // The ids picked for a bulk action. Null when the list is not in selection mode.
     var selection by remember { mutableStateOf<Set<Long>?>(null) }
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     // Packages whose rule groups are folded away. Every group is open while a search runs.
     var collapsed by remember { mutableStateOf(emptySet<String>()) }
 
@@ -179,7 +179,9 @@ fun RulesContent(
         },
         floatingActionButton = {
             if (!selecting) {
+                // Lifted above the keyboard, so the search field and the Add button stay visible while typing.
                 Row(
+                    modifier = Modifier.imePadding(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

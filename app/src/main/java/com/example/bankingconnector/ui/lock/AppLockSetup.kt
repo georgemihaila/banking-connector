@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -48,12 +49,36 @@ fun AppLockSetupContent(
     onConfirm: (AppLockMode, String?) -> Unit,
     modifier: Modifier = Modifier,
     initialChangePin: Boolean = false,
+    /**
+     * The wizard's form: confirming the new PIN is the save. In the fingerprint mode the fingerprint is checked first,
+     * and [onConfirm] runs only when it matches. Without it the form keeps its own Save button.
+     */
+    confirmOnPin: Boolean = false,
 ) {
     var mode by rememberSaveable { mutableStateOf(initialMode) }
     var changePin by rememberSaveable { mutableStateOf(initialChangePin) }
     var newPin by remember { mutableStateOf<String?>(null) }
     val pinNeeded = mode != AppLockMode.OFF && (!hasPin || changePin)
     val canSave = mode == AppLockMode.OFF || !pinNeeded || newPin != null
+    val context = LocalContext.current
+    var fingerprintProblem by remember { mutableStateOf<String?>(null) }
+    val promptTitle = stringResource(R.string.app_lock_prompt_confirm)
+    val cancelText = stringResource(R.string.action_cancel)
+    val notConfirmed = stringResource(R.string.app_lock_fingerprint_not_confirmed)
+    val onPinConfirmed: (String) -> Unit = { pin ->
+        if (mode == AppLockMode.BIOMETRIC_OR_PIN && biometricAvailable) {
+            fingerprintProblem = null
+            context.findFragmentActivity().showBiometricPrompt(
+                title = promptTitle,
+                negativeText = cancelText,
+                onSuccess = { onConfirm(mode, pin) },
+                onFallback = { fingerprintProblem = notConfirmed },
+                onError = { fingerprintProblem = it },
+            )
+        } else {
+            onConfirm(mode, pin)
+        }
+    }
 
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
@@ -69,14 +94,21 @@ fun AppLockSetupContent(
             }
         }
         if (pinNeeded) {
-            NewPinEntry(onPinReady = { newPin = it }, modifier = Modifier.fillMaxWidth())
+            NewPinEntry(
+                onPinReady = { newPin = it },
+                onPinConfirmed = if (confirmOnPin) onPinConfirmed else null,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        Button(
-            onClick = { onConfirm(mode, if (pinNeeded) newPin else null) },
-            enabled = canSave,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(R.string.action_save))
+        fingerprintProblem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+        if (!(confirmOnPin && pinNeeded)) {
+            Button(
+                onClick = { onConfirm(mode, if (pinNeeded) newPin else null) },
+                enabled = canSave,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
         }
     }
 }
@@ -86,7 +118,12 @@ fun AppLockSetupContent(
  * is not ready, and again when this leaves the screen, so a PIN is never kept after its entry is hidden.
  */
 @Composable
-fun NewPinEntry(onPinReady: (String?) -> Unit, modifier: Modifier = Modifier) {
+fun NewPinEntry(
+    onPinReady: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Called once with the confirmed PIN, when the two entries match. */
+    onPinConfirmed: ((String) -> Unit)? = null,
+) {
     var first by remember { mutableStateOf<String?>(null) }
     var entry by remember { mutableStateOf("") }
     var mismatch by remember { mutableStateOf(false) }
@@ -119,7 +156,10 @@ fun NewPinEntry(onPinReady: (String?) -> Unit, modifier: Modifier = Modifier) {
                         mismatch = false
                         onPinReady(null)
                     }
-                    entry == previous -> onPinReady(previous)
+                    entry == previous -> {
+                        onPinReady(previous)
+                        onPinConfirmed?.invoke(previous)
+                    }
                     else -> {
                         first = null
                         entry = ""

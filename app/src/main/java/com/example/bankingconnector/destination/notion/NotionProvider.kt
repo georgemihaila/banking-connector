@@ -86,6 +86,7 @@ class NotionProvider @Inject constructor() : DestinationProvider {
             remoteCategories = true,
             requiresAccount = false,
             supportsLocation = false,
+            supportsRemoteDelete = true,
         )
 
         const val KEY_TOKEN = "token"

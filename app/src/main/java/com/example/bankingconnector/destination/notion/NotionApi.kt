@@ -123,6 +123,18 @@ class NotionApi(
     }
 
     /** One call with the given path segments. A body makes it a POST, otherwise a GET. */
+    /** Archives a page, which is how Notion removes one from a database. It can be restored in Notion. */
+    suspend fun archivePage(pageId: String) {
+        exchange {
+            Request.Builder()
+                .url(baseUrl.newBuilder().addPathSegment("pages").addPathSegment(pageId).build())
+                .header("Accept", "application/json")
+                .header("Authorization", "Bearer $token")
+                .header("Notion-Version", NOTION_VERSION)
+                .patch(JsonObject(mapOf("archived" to JsonPrimitive(true))).toString().toRequestBody(JSON_TYPE))
+        }
+    }
+
     private suspend fun call(segments: List<String>, body: JsonObject? = null): JsonObject {
         val url = segments.fold(baseUrl.newBuilder()) { builder, segment -> builder.addPathSegment(segment) }.build()
         val text = exchange {

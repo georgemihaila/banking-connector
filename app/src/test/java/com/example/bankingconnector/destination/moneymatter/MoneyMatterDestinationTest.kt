@@ -107,7 +107,7 @@ class MoneyMatterDestinationTest {
         server.enqueue(signIn())
         server.enqueue(json("[]"))
         server.enqueue(json("""{"response":{"id":"tag-1"}}"""))
-        server.enqueue(json("""{"response":{"id":"srv-1"}}"""))
+        server.enqueue(json("""{"response":[{"id":"srv-1","type":"expense"}]}"""))
 
         val remoteId = destination().send(transaction())
 
@@ -207,6 +207,27 @@ class MoneyMatterDestinationTest {
         } catch (e: IOException) {
             assertTrue(e !is HttpStatusException)
         }
+    }
+
+    @Test
+    fun `remote delete sends DELETE for the transaction, after signing in`() = runTest {
+        server.enqueue(signIn())
+        server.enqueue(json("{}"))
+        destination().deleteRemote("tx-123")
+        assertEquals("POST /api/v1/auth/sign-in/email", next())
+        assertEquals("DELETE /api/v1/transactions/tx-123", next())
+    }
+
+    @Test
+    fun `remote delete refuses an id that is not a plain identifier`() = runTest {
+        var failed = false
+        try {
+            destination().deleteRemote("../accounts")
+        } catch (e: IllegalArgumentException) {
+            failed = true
+        }
+        assertTrue(failed)
+        assertEquals(0, server.requestCount)
     }
 
     private class MapMemo : DestinationMemo {

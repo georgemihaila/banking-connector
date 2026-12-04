@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.example.bankingconnector.data.repository.DeleteOutcome
 
 /** What the Outbox shows: the three lists, their counts, and the names needed to label them. */
 data class OutboxUiState(
@@ -109,6 +110,14 @@ class OutboxViewModel @Inject constructor(
     /** A swipe: committed after the undo window unless [onUndo] is called first. */
     fun onSwipe(tx: TransactionRecord, approve: Boolean) = decisions.decide(tx, approve)
     fun onUndo(txId: Long) = decisions.undo(txId)
+
+    /** Whether [tx] can also be deleted from the destination it went to. */
+    fun canDeleteRemotely(tx: TransactionRecord): Boolean = transactions.canDeleteRemotely(tx)
+
+    /** Deletes transactions from the app, and from their destination too when [remote]. [onResult] gets the outcome. */
+    fun deleteTransactions(txs: List<TransactionRecord>, remote: Boolean, onResult: (DeleteOutcome) -> Unit) {
+        viewModelScope.launch { onResult(transactions.deleteTransactions(txs, remote)) }
+    }
 
     /** Read when a record sheet opens: the notification behind the transaction and its destination's catalog. */
     suspend fun recordDetails(tx: TransactionRecord): RecordDetails = RecordDetails(

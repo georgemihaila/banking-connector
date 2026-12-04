@@ -1,5 +1,7 @@
 package com.example.bankingconnector.data.repository
 
+import com.example.bankingconnector.destination.DestinationRegistry
+
 import com.example.bankingconnector.CountingSendScheduler
 import com.example.bankingconnector.FakeDestinationSettings
 import com.example.bankingconnector.FakeOutboxDao
@@ -35,6 +37,7 @@ class TransactionRepositoryTest {
             sendScheduler = scheduler,
             processor = NoopNotificationHandler,
             settings = FakeDestinationSettings(),
+            registry = DestinationRegistry(providers = emptyMap(), settings = FakeDestinationSettings()),
         )
 
         /** A pending expense and the income it pairs with, like the two legs of a transfer. */

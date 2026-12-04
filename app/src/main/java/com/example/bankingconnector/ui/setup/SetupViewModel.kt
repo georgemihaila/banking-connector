@@ -17,6 +17,8 @@ import com.example.bankingconnector.destination.DestinationText
 import com.example.bankingconnector.destination.DestinationType
 import com.example.bankingconnector.domain.presets.BankPreset
 import com.example.bankingconnector.security.AppLock
+import com.example.bankingconnector.net.ClaudeKeyCheck
+import com.example.bankingconnector.net.ClaudeKeyProblem
 import com.example.bankingconnector.security.AppLockMode
 import com.example.bankingconnector.ui.PermissionState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -55,6 +57,10 @@ data class SetupUiState(
     /** The phone's apps, once the list has been read. Null before that. */
     val installed: List<InstalledApp>? = null,
     val installedLoading: Boolean = false,
+    /** True while the Claude key is being checked with the API. */
+    val claudeChecking: Boolean = false,
+    /** Why the last Claude key was not accepted. Null when none was refused. */
+    val claudeProblem: ClaudeKeyProblem? = null,
 ) {
     val facts: SetupFacts
         get() = SetupFacts(
@@ -88,6 +94,7 @@ class SetupViewModel @Inject constructor(
     private val apps: MonitoredAppSource,
     private val presets: PresetImporter,
     private val appLock: AppLock,
+    private val claudeKeys: ClaudeKeyCheck,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -108,6 +115,16 @@ class SetupViewModel @Inject constructor(
         viewModelScope.launch { apps.monitored.collect { list -> _state.update { it.copy(monitored = list) } } }
         viewModelScope.launch {
             appLock.state.collect { lock -> _state.update { it.copy(lockMode = lock.mode) } }
+        }
+        // The destination page sets this flag when its Save returns here: the wizard then moves on.
+        viewModelScope.launch {
+            savedStateHandle.getStateFlow(KEY_DESTINATION_SAVED, false).collect { saved ->
+                if (saved) {
+                    savedStateHandle[KEY_DESTINATION_SAVED] = false
+                    refresh()
+                    if (_state.value.step == SetupStep.DESTINATION) next()
+                }
+            }
         }
     }
 
@@ -209,6 +226,25 @@ class SetupViewModel @Inject constructor(
     }
 
     /**
+     * Checks the Claude key with the API. A key that works is saved and the wizard moves on. A key that is refused, or
+     * that could not be checked, stays in the field with the reason, so it can be corrected.
+     */
+    fun submitClaudeKey(key: String) {
+        if (_state.value.claudeChecking) return
+        val trimmed = key.trim()
+        _state.update { it.copy(claudeChecking = true, claudeProblem = null) }
+        viewModelScope.launch {
+            val problem = claudeKeys.check(trimmed)
+            _state.update { it.copy(claudeChecking = false, claudeProblem = problem) }
+            if (problem == null) {
+                saveClaudeKey(trimmed)
+                // Only move on if the user is still on this step, not after going back while the check ran.
+                if (_state.value.step == SetupStep.CLAUDE) next()
+            }
+        }
+    }
+
+    /**
      * Applies the app lock the user chose on the protect step, then moves on. The screen only offers this while the
      * lock is off, so an existing PIN is never replaced without the check on the lock settings.
      */
@@ -237,6 +273,9 @@ class SetupViewModel @Inject constructor(
 
         /** The saved-state key that holds the current step's name. */
         const val KEY_STEP = "step"
+
+        /** The saved-state key the destination page sets when its Save returns to the wizard. */
+        const val KEY_DESTINATION_SAVED = "destinationSaved"
         private const val KEY_SELECTED = "selected"
     }
 }

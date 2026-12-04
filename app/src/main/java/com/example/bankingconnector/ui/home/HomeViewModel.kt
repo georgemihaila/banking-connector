@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.example.bankingconnector.data.repository.DeleteOutcome
 
 data class HomeUiState(
     val recent: List<CapturedNotification> = emptyList(),
@@ -86,6 +87,13 @@ class HomeViewModel @Inject constructor(
     /** Sets a transaction's category. With [alsoRule], the rule that produced it gets the same category too. */
     fun onSetCategory(tx: TransactionRecord, categoryId: String?, alsoRule: Boolean) {
         viewModelScope.launch { transactions.setCategory(tx, categoryId, alsoRule) }
+    }
+
+    fun canDeleteRemotely(tx: TransactionRecord): Boolean = transactions.canDeleteRemotely(tx)
+
+    /** Deletes the chosen notifications and their transactions, from the destination too when [remote]. */
+    fun deleteNotifications(ids: Set<Long>, remote: Boolean, onResult: (DeleteOutcome) -> Unit) {
+        viewModelScope.launch { onResult(transactions.deleteNotifications(ids, remote)) }
     }
 
     fun listenerSettingsIntent(): Intent = device.listenerSettingsIntent()

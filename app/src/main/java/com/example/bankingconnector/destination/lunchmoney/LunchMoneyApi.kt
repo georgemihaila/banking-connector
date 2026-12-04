@@ -24,6 +24,9 @@ class LunchMoneyApi(
     fun post(path: String, body: JsonObject): String =
         http.call(request(path).post(body.toJsonBody()).build()).orThrow("Lunch Money")
 
+    /** Deletes what [path] names, or throws an IOException that starts with "Lunch Money". */
+    fun delete(path: String): String = http.call(request(path).delete().build()).orThrow("Lunch Money")
+
     private fun request(path: String): Request.Builder = Request.Builder()
         .url(baseUrl.newBuilder().addPathSegments(path).build())
         .header("Accept", "application/json")

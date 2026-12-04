@@ -23,11 +23,15 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +72,9 @@ fun FloatingSearch(
     }
     BackHandler(enabled = expanded) { close() }
 
+    // Set only by a tap on the search button. A field that comes back on screen (after a tab change) must not take focus.
+    var focusOnOpen by remember { mutableStateOf(false) }
+
     AnimatedContent(
         targetState = expanded,
         modifier = modifier,
@@ -79,9 +86,19 @@ fun FloatingSearch(
         label = "floating search",
     ) { open ->
         if (open) {
-            SearchField(query = query, onQueryChange = onQueryChange, placeholder = placeholder, onClose = { close() })
+            SearchField(
+                query = query,
+                onQueryChange = onQueryChange,
+                placeholder = placeholder,
+                onClose = { close() },
+                focusOnOpen = focusOnOpen,
+                onFocusTaken = { focusOnOpen = false },
+            )
         } else {
-            SmallFloatingActionButton(onClick = { onExpandedChange(true) }) {
+            FloatingActionButton(onClick = {
+                focusOnOpen = true
+                onExpandedChange(true)
+            }) {
                 Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))
             }
         }
@@ -95,10 +112,20 @@ private fun SearchField(
     onQueryChange: (String) -> Unit,
     placeholder: String,
     onClose: () -> Unit,
+    focusOnOpen: Boolean,
+    onFocusTaken: () -> Unit,
 ) {
     val requester = remember { FocusRequester() }
-    // Opening the search puts the cursor in the field, so typing starts at once.
-    LaunchedEffect(Unit) { requester.requestFocus() }
+    val focus = LocalFocusManager.current
+    // Opening the search puts the cursor in the field, so typing starts at once. Only a tap on the button does this.
+    LaunchedEffect(Unit) {
+        if (focusOnOpen) {
+            requester.requestFocus()
+            onFocusTaken()
+        }
+    }
+    // Leaving the screen releases focus, so the keyboard does not come back when the screen does.
+    DisposableEffect(Unit) { onDispose { focus.clearFocus() } }
 
     Surface(
         modifier = Modifier.width(FieldWidth).height(56.dp),

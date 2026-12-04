@@ -73,6 +73,7 @@ import com.example.bankingconnector.ui.navigation.SettingsRoute
 import com.example.bankingconnector.ui.navigation.SetupRestoreRoute
 import com.example.bankingconnector.ui.navigation.SetupRoute
 import com.example.bankingconnector.ui.navigation.SimulateRoute
+import com.example.bankingconnector.ui.setup.SetupViewModel
 import com.example.bankingconnector.ui.setup.SetupWizardScreen
 import com.example.bankingconnector.ui.rules.RuleEditorScreen
 import com.example.bankingconnector.ui.rules.RulesScreen
@@ -244,14 +245,28 @@ private fun BankingConnectorNavigation(
                         onOpen = { type -> nav.navigate(DestinationSettingsRoute(type.name)) },
                     )
                 }
-                composable<DestinationSettingsRoute> { DestinationSettingsScreen(onBack = { nav.popBackStack() }) }
+                composable<DestinationSettingsRoute> { entry ->
+                    val fromSetup = entry.toRoute<DestinationSettingsRoute>().fromSetup
+                    DestinationSettingsScreen(
+                        onBack = { nav.popBackStack() },
+                        onSaved = if (fromSetup) {
+                            {
+                                // The wizard reads this flag when it comes back to the front, and moves on from there.
+                                nav.previousBackStackEntry?.savedStateHandle?.set(SetupViewModel.KEY_DESTINATION_SAVED, true)
+                                nav.popBackStack()
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
                 composable<SettingsClaudeRoute> { ClaudeSettingsScreen(onBack = { nav.popBackStack() }) }
                 composable<AppLockSettingsRoute> { AppLockSettingsScreen(onBack = { nav.popBackStack() }) }
                 composable<SimulateRoute> { SimulateScreen(onBack = { nav.popBackStack() }) }
                 composable<SetupRoute> { entry ->
                     val rerun = entry.toRoute<SetupRoute>().rerun
                     SetupWizardScreen(
-                        onPickDestination = { type -> nav.navigate(DestinationSettingsRoute(type.name)) },
+                        onPickDestination = { type -> nav.navigate(DestinationSettingsRoute(type.name, fromSetup = true)) },
                         onRestore = { nav.navigate(SetupRestoreRoute) },
                         onFinished = {
                             // Opened from Settings, it returns there. On first launch it leaves the wizard for Home.

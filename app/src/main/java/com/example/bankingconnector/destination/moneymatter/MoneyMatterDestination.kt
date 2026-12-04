@@ -40,6 +40,11 @@ class MoneyMatterDestination(
         return client.createTransaction(tx, accountId, tagId)
     }
 
+    /** Moves the transaction to MoneyMatter's Trash. */
+    override suspend fun deleteRemote(remoteId: String) {
+        client().deleteTransaction(remoteId)
+    }
+
     private fun client() = MoneyMatterClient(baseUrl, email, password)
 
     companion object {

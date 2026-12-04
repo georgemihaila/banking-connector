@@ -31,6 +31,9 @@ import kotlinx.coroutines.flow.flowOf
 /** In-memory stand-ins for the Room DAOs. They keep rows in a map; only the members the tests use do real work. */
 class FakeTransactionDao : TransactionDao {
     val rows = linkedMapOf<Long, TransactionRecord>()
+    override suspend fun deleteRecords(ids: List<Long>) {
+        ids.forEach { rows.remove(it) }
+    }
     private var nextId = 1L
 
     override suspend fun insert(t: TransactionRecord): Long {
@@ -157,6 +160,9 @@ class FakeRuleDao : RuleDao {
 
 class FakeOutboxDao : OutboxDao {
     val items = linkedMapOf<Long, OutboxItem>()
+    override suspend fun deleteFor(txIds: List<Long>) {
+        txIds.forEach { items.remove(it) }
+    }
 
     override suspend fun upsert(item: OutboxItem) {
         items[item.transactionId] = item
@@ -177,6 +183,8 @@ class FakeOutboxDao : OutboxDao {
 
 /** Only the members used by the repositories under test do anything; the rest are not reached. */
 class UnusedNotificationDao : NotificationDao {
+    override suspend fun clearTransactionLinks(txIds: List<Long>) = error("not used")
+    override suspend fun deleteRecords(ids: List<Long>) = error("not used")
     override suspend fun insert(n: CapturedNotification): Long = error("not used")
     override suspend fun get(id: Long): CapturedNotification? = null
     override fun recent(): Flow<List<CapturedNotification>> = emptyFlow()

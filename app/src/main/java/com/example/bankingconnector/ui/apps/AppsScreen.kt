@@ -1,6 +1,7 @@
 package com.example.bankingconnector.ui.apps
 
 import com.example.bankingconnector.ui.components.CardListItem
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -98,8 +99,8 @@ fun AppsContent(
     onLoadInstalled: () -> Unit,
     onImportPreset: (BankPreset) -> Unit,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var searchOpen by remember { mutableStateOf(false) }
     var showAll by rememberSaveable { mutableStateOf(false) }
     var accountFor by remember { mutableStateOf<MonitoredApp?>(null) }
     // The preset whose import the user is confirming, if any.
@@ -150,6 +151,7 @@ fun AppsContent(
         title = stringResource(R.string.tab_apps),
         floatingActionButton = {
             FloatingSearch(
+                modifier = Modifier.imePadding(),
                 query = query,
                 onQueryChange = { query = it },
                 expanded = searchOpen,

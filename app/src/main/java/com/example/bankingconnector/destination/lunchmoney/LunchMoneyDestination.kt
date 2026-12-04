@@ -60,6 +60,10 @@ class LunchMoneyDestination(
         withContext(Dispatchers.IO) { api.get("me") }
     }
 
+    override suspend fun deleteRemote(remoteId: String) {
+        withContext(Dispatchers.IO) { api.delete("transactions/$remoteId") }
+    }
+
     override suspend fun send(tx: OutgoingTransaction): String? = withContext(Dispatchers.IO) {
         val accountId = requireNotNull(tx.accountId) { "No account is chosen for this transaction" }
         val body = buildJsonObject {

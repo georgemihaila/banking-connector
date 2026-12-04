@@ -22,6 +22,9 @@ import com.example.bankingconnector.ui.components.merchantLabel
 import com.example.bankingconnector.ui.components.shortDateTime
 import com.example.bankingconnector.ui.components.txStateLabel
 import com.example.bankingconnector.ui.components.txTypeLabel
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Modifier
 
 /**
  * The record sheet for one transaction, opened from the Sent and Queue tabs. It shows the transaction's fields,
@@ -36,6 +39,7 @@ fun TransactionSheet(
     queued: OutboxItem?,
     loadDetails: suspend (TransactionRecord) -> RecordDetails,
     onDismiss: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val details by produceState(RecordDetails(), tx.id) { value = loadDetails(tx) }
     val accounts = details.catalog.accounts
@@ -93,6 +97,10 @@ fun TransactionSheet(
             )
             if (n.title.isNotBlank()) Text(n.title, style = MaterialTheme.typography.bodyLarge)
             Text(n.text, style = MaterialTheme.typography.bodyMedium)
+        }
+        HorizontalDivider()
+        TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.delete_action), color = MaterialTheme.colorScheme.error)
         }
     }
 }

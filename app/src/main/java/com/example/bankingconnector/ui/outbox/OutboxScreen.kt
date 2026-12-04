@@ -72,6 +72,18 @@ import com.example.bankingconnector.ui.components.categoryPath
 import com.example.bankingconnector.ui.components.groupByDay
 import com.example.bankingconnector.ui.components.shortDateTime
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.platform.LocalContext
+import com.example.bankingconnector.ui.components.DeleteDialog
+import com.example.bankingconnector.ui.components.DeleteSelectionBar
+import com.example.bankingconnector.ui.components.SwipeDeleteBox
+import com.example.bankingconnector.ui.components.deleteNames
+import com.example.bankingconnector.ui.components.deleteReport
+import com.example.bankingconnector.data.repository.DeleteOutcome
 
 /**
  * Transactions waiting for you. Three tabs: To review (approve or reject, swipe either way, with Undo),
@@ -91,6 +103,8 @@ fun OutboxScreen(vm: OutboxViewModel = hiltViewModel(), focusTransactionId: Long
         onUndo = vm::onUndo,
         onSetCategory = vm::onSetCategory,
         loadDetails = vm::recordDetails,
+        onDeleteTransactions = vm::deleteTransactions,
+        canDeleteRemotely = vm::canDeleteRemotely,
     )
 }
 
@@ -109,6 +123,10 @@ fun OutboxContent(
     focusTransactionId: Long? = null,
     /** Reads what a transaction's record sheet needs beyond the transaction itself, when the sheet opens. */
     loadDetails: suspend (TransactionRecord) -> RecordDetails = { RecordDetails() },
+    /** Deletes transactions from the app, and from their destination too when the flag is set. */
+    onDeleteTransactions: (List<TransactionRecord>, Boolean, (DeleteOutcome) -> Unit) -> Unit = { _, _, _ -> },
+    /** Whether a transaction can also be deleted from the destination it went to. */
+    canDeleteRemotely: (TransactionRecord) -> Boolean = { false },
 ) {
     val queue = state.queuedCount
     val outbox = state.outbox
@@ -122,6 +140,20 @@ fun OutboxContent(
     var changing by remember { mutableStateOf<TransactionRecord?>(null) }
     // The transaction whose record sheet is open. Kept by id, so the sheet shows its latest state.
     var openedId by remember { mutableStateOf<Long?>(null) }
+    // Long press starts a selection on the Sent tab, as on the Rules page. Null while nothing is selected.
+    var selection by remember { mutableStateOf<Set<Long>?>(null) }
+    // The transactions the delete question is about. Null while no question is open.
+    var deleting by remember { mutableStateOf<List<TransactionRecord>?>(null) }
+    val context = LocalContext.current
+    BackHandler(enabled = selection != null) { selection = null }
+    LaunchedEffect(tab) { selection = null }
+    fun deleteChosen(txs: List<TransactionRecord>, remote: Boolean) {
+        deleting = null
+        selection = null
+        onDeleteTransactions(txs, remote) { outcome ->
+            scope.launch { snackbar.showSnackbar(deleteReport(context, outcome)) }
+        }
+    }
 
     // Swiped-away items are hidden by the ViewModel until their undo window ends.
     val visiblePending = state.pending
@@ -178,6 +210,17 @@ fun OutboxContent(
         stringResource(R.string.outbox_tab_sent, sent.size),
     )
 
+    deleting?.let { txs ->
+        val (remoteNames, unsupportedNames) = deleteNames(txs, canDeleteRemotely)
+        DeleteDialog(
+            count = txs.size,
+            remoteNames = remoteNames,
+            unsupportedNames = unsupportedNames,
+            onLocal = { deleteChosen(txs, remote = false) },
+            onRemote = { deleteChosen(txs, remote = true) },
+            onDismiss = { deleting = null },
+        )
+    }
     changing?.let { tx ->
         CategoryPickerSheet(
             categories = categories,
@@ -197,12 +240,45 @@ fun OutboxContent(
                 queued = outbox.firstOrNull { it.transactionId == id },
                 loadDetails = loadDetails,
                 onDismiss = { openedId = null },
+                onDelete = { deleting = listOf(opened); openedId = null },
             )
         }
     }
 
-    TopLevelScaffold(title = stringResource(R.string.tab_outbox)) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+    // A sideways swipe on the page moves to the next or previous tab. Swipes on a card still approve or reject, or delete,
+    // because the card takes the drag first.
+    val swipeThreshold = with(LocalDensity.current) { 80.dp.toPx() }
+    TopLevelScaffold(
+        title = stringResource(R.string.tab_outbox),
+        bottomBar = {
+            selection?.let { chosen ->
+                DeleteSelectionBar(
+                    count = chosen.size,
+                    onCancel = { selection = null },
+                    onDelete = { deleting = sent.filter { it.id in chosen } },
+                )
+            }
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .pointerInput(Unit) {
+                    var total = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { total = 0f },
+                        onDragCancel = { total = 0f },
+                        onDragEnd = {
+                            when {
+                                total < -swipeThreshold && tab < tabs.lastIndex -> tab++
+                                total > swipeThreshold && tab > 0 -> tab--
+                            }
+                        },
+                        onHorizontalDrag = { _, amount -> total += amount },
+                    )
+                },
+        ) {
             PrimaryTabRow(selectedTabIndex = tab) {
                 tabs.forEachIndexed { index, label ->
                     Tab(selected = tab == index, onClick = { tab = index }, text = { Text(label, maxLines = 1) })
@@ -303,9 +379,25 @@ fun OutboxContent(
                     groupByDay(sent) { it.sentAt ?: it.occurredAt }.forEach { (day, group) ->
                         stickyHeader(key = "sent-$day") { DayHeader(day) }
                         items(group, key = { it.id }) { tx ->
-                            CardListItem(
+                            val chosen = selection
+                            val pick: @Composable () -> Unit = {
+                                Checkbox(checked = chosen?.contains(tx.id) == true, onCheckedChange = null)
+                            }
+                            SwipeDeleteBox(
+                                enabled = chosen == null,
+                                onDelete = { deleting = listOf(tx) },
                                 modifier = Modifier.animateItem().focusHighlight(tx.id == highlightedId),
-                                onClick = { openedId = tx.id },
+                            ) {
+                            CardListItem(
+                                onClick = {
+                                    if (chosen != null) {
+                                        selection = if (tx.id in chosen) chosen - tx.id else chosen + tx.id
+                                    } else {
+                                        openedId = tx.id
+                                    }
+                                },
+                                onLongClick = { if (chosen == null) selection = setOf(tx.id) },
+                                leading = if (chosen != null) pick else null,
                                 headline = { Text(merchantLabel(tx)) },
                                 supporting = {
                                     Text(
@@ -324,6 +416,7 @@ fun OutboxContent(
                                     }
                                 },
                             )
+                            }
                         }
                     }
                 }

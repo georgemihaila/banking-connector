@@ -15,6 +15,8 @@ data class Capabilities(
     val requiresAccount: Boolean,
     /** The destination can store where the phone was. */
     val supportsLocation: Boolean,
+    /** The service can delete a transaction that was sent to it. See [Destination.deleteRemote]. */
+    val supportsRemoteDelete: Boolean = false,
 )
 
 /** The accounts and categories a destination offers. Ids are the ids the service uses, or the names for local lists. */
@@ -80,4 +82,9 @@ interface Destination {
     }
 
     suspend fun send(tx: OutgoingTransaction): String?
+
+    /** Deletes the transaction the service stored under [remoteId]. Only destinations with [Capabilities.supportsRemoteDelete] have it. */
+    suspend fun deleteRemote(remoteId: String) {
+        throw UnsupportedOperationException("This destination cannot delete transactions")
+    }
 }

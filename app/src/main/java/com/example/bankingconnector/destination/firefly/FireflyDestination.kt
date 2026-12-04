@@ -87,6 +87,15 @@ class FireflyDestination(
         (root["data"] as? JsonObject)?.str("id")
     }
 
+    override suspend fun deleteRemote(remoteId: String) = withContext(Dispatchers.IO) {
+        http.call(
+            authorized(baseUrl.newBuilder().addPathSegments("api/v1/transactions").addPathSegment(remoteId).build())
+                .delete()
+                .build(),
+        ).orThrow("Firefly III")
+        Unit
+    }
+
     /** The one transaction split of a store request. */
     private fun splitFor(tx: OutgoingTransaction, accountId: String): JsonObject {
         val income = tx.type == TxType.INCOME

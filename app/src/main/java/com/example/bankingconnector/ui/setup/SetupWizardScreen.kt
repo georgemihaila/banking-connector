@@ -97,7 +97,7 @@ fun SetupWizardScreen(
     SetupWizardContent(
         state = state,
         biometricAvailable = biometricAvailable,
-        painter = painterResource(R.mipmap.ic_launcher),
+        painter = painterResource(R.drawable.ic_launcher_foreground),
         onStart = vm::next,
         onRestore = onRestore,
         onBack = { vm.back() },
@@ -114,7 +114,7 @@ fun SetupWizardScreen(
         onOpenAppSettings = { context.startActivity(appDetailsIntent(context)) },
         onSetAppEnabled = vm::setAppEnabled,
         onImportPreset = vm::importPreset,
-        onSaveClaudeKey = vm::saveClaudeKey,
+        onSaveClaudeKey = vm::submitClaudeKey,
         onApplyLock = vm::applyLock,
         onOpenApp = {
             vm.finish()
@@ -189,7 +189,12 @@ fun SetupWizardContent(
                         onSetAppEnabled = onSetAppEnabled,
                         onImportPreset = onImportPreset,
                     )
-                    SetupStep.CLAUDE -> ClaudeStep(keySet = state.claudeKeySet, onSave = onSaveClaudeKey)
+                    SetupStep.CLAUDE -> ClaudeStep(
+                        keySet = state.claudeKeySet,
+                        checking = state.claudeChecking,
+                        problem = state.claudeProblem,
+                        onSave = onSaveClaudeKey,
+                    )
                     SetupStep.PROTECT -> ProtectStep(
                         lockMode = state.lockMode,
                         biometricAvailable = biometricAvailable,
@@ -269,7 +274,7 @@ private fun SetupDestinationPreview() {
         SetupWizardContent(
             state = previewState,
             biometricAvailable = true,
-            painter = painterResource(R.mipmap.ic_launcher),
+            painter = painterResource(R.drawable.ic_launcher_foreground),
             onStart = {}, onRestore = {}, onBack = {}, onNext = {}, onSkip = {},
             onPickDestination = {}, onOpenListenerSettings = {}, onRequestNotifications = {},
             onOpenBatterySettings = {}, onRequestLocation = {}, onOpenAppSettings = {},
@@ -287,7 +292,7 @@ private fun SetupWelcomePreview() {
         SetupWizardContent(
             state = SetupUiState(),
             biometricAvailable = true,
-            painter = painterResource(R.mipmap.ic_launcher),
+            painter = painterResource(R.drawable.ic_launcher_foreground),
             onStart = {}, onRestore = {}, onBack = {}, onNext = {}, onSkip = {},
             onPickDestination = {}, onOpenListenerSettings = {}, onRequestNotifications = {},
             onOpenBatterySettings = {}, onRequestLocation = {}, onOpenAppSettings = {},
@@ -305,7 +310,7 @@ private fun SetupPermissionsPreview() {
         SetupWizardContent(
             state = previewState.copy(step = SetupStep.PERMISSIONS),
             biometricAvailable = true,
-            painter = painterResource(R.mipmap.ic_launcher),
+            painter = painterResource(R.drawable.ic_launcher_foreground),
             onStart = {}, onRestore = {}, onBack = {}, onNext = {}, onSkip = {},
             onPickDestination = {}, onOpenListenerSettings = {}, onRequestNotifications = {},
             onOpenBatterySettings = {}, onRequestLocation = {}, onOpenAppSettings = {},

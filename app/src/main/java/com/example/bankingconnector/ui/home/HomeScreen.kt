@@ -76,6 +76,17 @@ import com.example.bankingconnector.ui.components.relativeTime
 import com.example.bankingconnector.ui.components.rememberResumeKey
 import com.example.bankingconnector.ui.components.shortDateTime
 import com.example.bankingconnector.ui.components.txStateLabel
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.Checkbox
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.example.bankingconnector.data.repository.DeleteOutcome
+import com.example.bankingconnector.ui.components.DeleteDialog
+import com.example.bankingconnector.ui.components.DeleteSelectionBar
+import com.example.bankingconnector.ui.components.LocalSnackbarHostState
+import com.example.bankingconnector.ui.components.SwipeDeleteBox
+import com.example.bankingconnector.ui.components.deleteNames
+import com.example.bankingconnector.ui.components.deleteReport
 
 /**
  * Overview: listener status, the permissions warning, a summary of what needs you, and recent notifications.
@@ -113,6 +124,8 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenOutbox: () -> Unit, fo
         onOpenBatterySettings = { context.startActivity(vm.batteryIntent()) },
         onRequestLocation = { permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION) },
         onOpenAppSettings = { context.startActivity(appDetailsIntent(context)) },
+        onDeleteNotifications = vm::deleteNotifications,
+        canDeleteRemotely = vm::canDeleteRemotely,
     )
 }
 
@@ -130,10 +143,29 @@ fun HomeContent(
     onOpenAppSettings: () -> Unit,
     /** A notification opened from a system message: its detail sheet opens once. */
     focusNotificationId: Long? = null,
+    /** Deletes the chosen notifications and their transactions. With the flag, also from their destination. */
+    onDeleteNotifications: (Set<Long>, Boolean, (DeleteOutcome) -> Unit) -> Unit = { _, _, _ -> },
+    /** Whether a transaction can also be deleted from the destination it went to. */
+    canDeleteRemotely: (TransactionRecord) -> Boolean = { false },
 ) {
     val categories = state.categories
     val txById = state.transactionsById
     var selected by remember { mutableStateOf<CapturedNotification?>(null) }
+    // Long press starts a selection, as on the Rules page. Null while nothing is selected.
+    var selection by remember { mutableStateOf<Set<Long>?>(null) }
+    // The notifications the delete question is about. Null while no question is open.
+    var deleting by remember { mutableStateOf<List<CapturedNotification>?>(null) }
+    val scope = rememberCoroutineScope()
+    val snackbar = LocalSnackbarHostState.current
+    val context = LocalContext.current
+    BackHandler(enabled = selection != null) { selection = null }
+    fun deleteChosen(chosen: List<CapturedNotification>, remote: Boolean) {
+        deleting = null
+        selection = null
+        onDeleteNotifications(chosen.map { it.id }.toSet(), remote) { outcome ->
+            scope.launch { snackbar.showSnackbar(deleteReport(context, outcome)) }
+        }
+    }
     var changing by remember { mutableStateOf<TransactionRecord?>(null) }
     // Set after a category is picked for a rule-made transaction: asks whether the rule should change too.
     var chosen by remember { mutableStateOf<Pair<TransactionRecord, String?>?>(null) }
@@ -203,7 +235,31 @@ fun HomeContent(
         )
     }
 
-    TopLevelScaffold(title = stringResource(R.string.tab_home)) { padding ->
+    deleting?.let { chosen ->
+        val txs = chosen.mapNotNull { n -> n.transactionId?.let { txById[it] } }
+        val (remoteNames, unsupportedNames) = deleteNames(txs, canDeleteRemotely)
+        DeleteDialog(
+            count = chosen.size,
+            remoteNames = remoteNames,
+            unsupportedNames = unsupportedNames,
+            onLocal = { deleteChosen(chosen, remote = false) },
+            onRemote = { deleteChosen(chosen, remote = true) },
+            onDismiss = { deleting = null },
+        )
+    }
+
+    TopLevelScaffold(
+        title = stringResource(R.string.tab_home),
+        bottomBar = {
+            selection?.let { chosenIds ->
+                DeleteSelectionBar(
+                    count = chosenIds.size,
+                    onCancel = { selection = null },
+                    onDelete = { deleting = state.recent.filter { it.id in chosenIds } },
+                )
+            }
+        },
+    ) { padding ->
         LazyColumn(
             contentPadding = listContentPadding(padding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -250,13 +306,28 @@ fun HomeContent(
                 groupByDay(state.recent) { it.postedAt }.forEach { (day, group) ->
                     stickyHeader(key = "day-$day") { DayHeader(day) }
                     items(group, key = { it.id }) { n ->
-                        NotificationRow(
-                            n = n,
-                            tx = n.transactionId?.let { txById[it] },
-                            onClick = { selected = n },
+                        val chosen = selection
+                        SwipeDeleteBox(
+                            enabled = chosen == null,
+                            onDelete = { deleting = listOf(n) },
                             modifier = Modifier.animateItem(),
-                            now = now,
-                        )
+                        ) {
+                            NotificationRow(
+                                n = n,
+                                tx = n.transactionId?.let { txById[it] },
+                                selecting = chosen != null,
+                                checked = chosen?.contains(n.id) == true,
+                                onClick = {
+                                    if (chosen != null) {
+                                        selection = if (n.id in chosen) chosen - n.id else chosen + n.id
+                                    } else {
+                                        selected = n
+                                    }
+                                },
+                                onLongClick = { if (chosen == null) selection = setOf(n.id) },
+                                now = now,
+                            )
+                        }
                     }
                 }
             }
@@ -368,12 +439,18 @@ private fun NotificationRow(
     n: CapturedNotification,
     tx: TransactionRecord?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    onLongClick: () -> Unit,
+    selecting: Boolean,
+    checked: Boolean,
     now: Long,
+    modifier: Modifier = Modifier,
 ) {
+    val pick: @Composable () -> Unit = { Checkbox(checked = checked, onCheckedChange = null) }
     CardListItem(
         modifier = modifier,
         onClick = onClick,
+        onLongClick = onLongClick,
+        leading = if (selecting) pick else null,
         overline = { Text(n.appLabel, style = MaterialTheme.typography.labelSmall) },
         headline = {
             Text(n.title.ifBlank { stringResource(R.string.notif_no_title) }, maxLines = 1, overflow = TextOverflow.Ellipsis)

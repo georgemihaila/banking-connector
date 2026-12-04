@@ -24,6 +24,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.example.bankingconnector.R
 import com.example.bankingconnector.data.repository.InstalledApp
 import com.example.bankingconnector.destination.DestinationType
+import com.example.bankingconnector.net.ClaudeKeyProblem
 import com.example.bankingconnector.domain.presets.BankPreset
 import com.example.bankingconnector.domain.presets.BankPresets
 import com.example.bankingconnector.security.AppLockMode
@@ -276,11 +279,18 @@ fun AppsStep(
     val watched = state.monitored.filter { it.enabled }.map { it.packageName }.toSet()
     val installedPackages = state.installed.orEmpty().map { it.packageName }.toSet()
     // Installed apps, plus any monitored app the phone no longer lists, so it can still be turned off.
-    val apps = (
+    // Alphabetical, so turning an app on does not move it in the list.
+    val all = (
         state.installed.orEmpty() +
             state.monitored.filter { it.packageName !in installedPackages }.map { InstalledApp(it.packageName, it.label) }
         )
-        .sortedWith(compareByDescending<InstalledApp> { it.packageName in watched }.thenBy { it.label.lowercase() })
+        .sortedBy { it.label.lowercase() }
+    var query by rememberSaveable { mutableStateOf("") }
+    val apps = if (query.isBlank()) {
+        all
+    } else {
+        all.filter { it.label.contains(query, ignoreCase = true) || it.packageName.contains(query, ignoreCase = true) }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -290,6 +300,15 @@ fun AppsStep(
             StepHeading(
                 title = stringResource(R.string.setup_apps_title),
                 body = stringResource(R.string.setup_apps_body),
+            )
+        }
+        item {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(stringResource(R.string.apps_search)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         if (state.installed == null) {
@@ -352,9 +371,12 @@ private fun PresetConfirmDialog(preset: BankPreset, onConfirm: () -> Unit, onDis
     )
 }
 
-/** Optional: a Claude key for drafting rules. The key is saved with its own button; Next and Skip do not need it. */
+/**
+ * Optional: a Claude key for drafting rules. Save Key checks the key with Claude; a key that works is saved and the
+ * wizard moves on. A refused key stays in the field with the reason. Next and Skip do not need a key.
+ */
 @Composable
-fun ClaudeStep(keySet: Boolean, onSave: (String) -> Unit) {
+fun ClaudeStep(keySet: Boolean, checking: Boolean, problem: ClaudeKeyProblem?, onSave: (String) -> Unit) {
     // Kept out of saved state on purpose: the key is not written into the instance state bundle.
     var draft by remember { mutableStateOf("") }
     var revealed by remember { mutableStateOf(false) }
@@ -380,14 +402,19 @@ fun ClaudeStep(keySet: Boolean, onSave: (String) -> Unit) {
             onToggleVisible = { revealed = !revealed },
             modifier = Modifier.fillMaxWidth(),
         )
-        Button(
-            onClick = {
-                onSave(draft)
-                draft = ""
-            },
-            enabled = draft.isNotBlank(),
-        ) {
-            Text(stringResource(R.string.setup_claude_save))
+        problem?.let {
+            Text(
+                stringResource(if (it == ClaudeKeyProblem.REJECTED) R.string.setup_claude_rejected else R.string.setup_claude_unreachable),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Button(onClick = { onSave(draft) }, enabled = draft.isNotBlank() && !checking) {
+            if (checking) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                Spacer(Modifier.size(8.dp))
+            }
+            Text(stringResource(if (checking) R.string.settings_testing else R.string.setup_claude_save))
         }
     }
 }
@@ -422,6 +449,7 @@ fun ProtectStep(
                 hasPin = false,
                 biometricAvailable = biometricAvailable,
                 onConfirm = onApply,
+                confirmOnPin = true,
                 modifier = Modifier.weight(1f),
             )
         }

@@ -224,6 +224,12 @@ interface NotificationDao {
     @Query("UPDATE captured_notification SET status = :status, note = :note, ruleId = :ruleId, transactionId = :txId WHERE id = :id")
     suspend fun setResult(id: Long, status: NotifStatus, note: String?, ruleId: Long?, txId: Long?)
 
+    @Query("UPDATE captured_notification SET transactionId = NULL WHERE transactionId IN (:txIds)")
+    suspend fun clearTransactionLinks(txIds: List<Long>)
+
+    @Query("DELETE FROM captured_notification WHERE id IN (:ids)")
+    suspend fun deleteRecords(ids: List<Long>)
+
     @Query("UPDATE captured_notification SET latitude = :latitude, longitude = :longitude WHERE id = :id")
     suspend fun setLocation(id: Long, latitude: Double, longitude: Double)
 }
@@ -371,6 +377,9 @@ interface TransactionDao {
         destination: DestinationType,
     ): List<TransactionRecord>
 
+    @Query("DELETE FROM transaction_record WHERE id IN (:ids)")
+    suspend fun deleteRecords(ids: List<Long>)
+
     @Query("UPDATE transaction_record SET state = :state, sentAt = :sentAt WHERE id = :id")
     suspend fun setState(id: Long, state: TxState, sentAt: Long?)
 
@@ -397,6 +406,9 @@ interface OutboxDao {
 
     @Query("SELECT * FROM outbox")
     fun all(): Flow<List<OutboxItem>>
+
+    @Query("DELETE FROM outbox WHERE transactionId IN (:txIds)")
+    suspend fun deleteFor(txIds: List<Long>)
 
     @Query("DELETE FROM outbox WHERE transactionId = :txId")
     suspend fun delete(txId: Long)

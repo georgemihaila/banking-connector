@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="delete_title_items">
+        <item quantity="one">Delete %d item?</item>
+        <item quantity="other">Delete %d items?</item>
+    </plurals>
+    <string name="delete_only_app">Only from this app</string>
+    <string name="delete_also_remote">From this app and %1$s</string>
+    <string name="delete_body_local">Removes it from this app only.</string>
+    <string name="delete_body_remote">Removing it from %1$s cannot be undone.</string>
+    <string name="delete_body_unsupported">%1$s cannot delete transactions. They stay there, and are removed from this app only.</string>
+    <string name="delete_action">Delete</string>
+    <string name="delete_done">Deleted %1$d.</string>
+    <string name="delete_kept">%1$d could not be deleted from the destination, so they were kept.</string>
+</resources>

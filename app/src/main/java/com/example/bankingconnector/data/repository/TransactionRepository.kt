@@ -1,5 +1,8 @@
 package com.example.bankingconnector.data.repository
 
+import com.example.bankingconnector.destination.DestinationRegistry
+import kotlin.coroutines.cancellation.CancellationException
+
 import com.example.bankingconnector.data.CapturedNotification
 import com.example.bankingconnector.data.MonitoredApp
 import com.example.bankingconnector.data.NotifStatus
@@ -27,6 +30,9 @@ data class SimulationResult(
     val transaction: TransactionRecord?,
 )
 
+/** What a delete did: how many transactions left the app, and how many the destination refused to delete. */
+data class DeleteOutcome(val deleted: Int, val failed: Int)
+
 /**
  * Transactions, the notifications they came from, and the send queue: review decisions, categories,
  * retrying sends, and a simulated notification for testing rules.
@@ -40,6 +46,7 @@ class TransactionRepository @Inject constructor(
     private val sendScheduler: SendScheduler,
     private val processor: NotificationHandler,
     private val settings: DestinationSettings,
+    private val registry: DestinationRegistry,
 ) {
     val pending: Flow<List<TransactionRecord>> = transactions.byState(TxState.PENDING_REVIEW)
     val sent: Flow<List<TransactionRecord>> = transactions.sent()
@@ -115,6 +122,63 @@ class TransactionRepository @Inject constructor(
         val n = notifications.get(id)
         val tx = n?.transactionId?.let { transactions.get(it) }
         SimulationResult(n?.status, n?.note, tx)
+    }
+
+    /** Whether [tx] was sent to a destination that can delete it, so the delete can also go there. */
+    fun canDeleteRemotely(tx: TransactionRecord): Boolean =
+        tx.state == TxState.SENT && tx.remoteId != null &&
+            registry.provider(tx.destination)?.capabilities?.supportsRemoteDelete == true
+
+    /**
+     * Deletes [txs] from the app, with their other transfer legs. With [remote], each one the destination can delete is
+     * deleted there first, and is kept in the app when that fails.
+     */
+    suspend fun deleteTransactions(txs: Collection<TransactionRecord>, remote: Boolean): DeleteOutcome =
+        withContext(Dispatchers.IO) {
+            val legs = LinkedHashMap<Long, TransactionRecord>()
+            for (tx in txs) {
+                legs[tx.id] = tx
+                tx.pairId?.let { transactions.get(it) }?.let { legs[it.id] = it }
+            }
+            var failed = 0
+            val removable = mutableListOf<Long>()
+            for (leg in legs.values) {
+                if (remote && canDeleteRemotely(leg)) {
+                    if (deleteAtDestination(leg)) removable += leg.id else failed++
+                } else {
+                    removable += leg.id
+                }
+            }
+            if (removable.isNotEmpty()) {
+                outbox.deleteFor(removable)
+                notifications.clearTransactionLinks(removable)
+                transactions.deleteRecords(removable)
+            }
+            DeleteOutcome(deleted = removable.size, failed = failed)
+        }
+
+    /**
+     * Deletes captured notifications, and the transactions they produced. A notification stays when its transaction
+     * could not be deleted from the destination, so the two are not separated.
+     */
+    suspend fun deleteNotifications(ids: Collection<Long>, remote: Boolean): DeleteOutcome = withContext(Dispatchers.IO) {
+        val txs = ids.mapNotNull { notifications.get(it)?.transactionId }.mapNotNull { transactions.get(it) }
+        val outcome = deleteTransactions(txs, remote)
+        if (outcome.failed == 0) notifications.deleteRecords(ids.toList())
+        outcome
+    }
+
+    private suspend fun deleteAtDestination(leg: TransactionRecord): Boolean {
+        val remoteId = leg.remoteId ?: return false
+        val destination = registry.forType(leg.destination) ?: return false
+        return try {
+            destination.deleteRemote(remoteId)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
     }
 
     /** Runs [action] on each leg of [tx] (the transaction and its pair) that is still waiting for review. */

@@ -8,6 +8,8 @@ import com.example.bankingconnector.data.repository.RoomSetupProbe
 import com.example.bankingconnector.data.repository.SetupProbe
 import com.example.bankingconnector.data.repository.SetupStore
 import com.example.bankingconnector.data.repository.SettingsSetupStore
+import com.example.bankingconnector.net.ClaudeKeyCheck
+import com.example.bankingconnector.net.HttpClaudeKeyCheck
 import com.example.bankingconnector.pipeline.NotificationHandler
 import com.example.bankingconnector.pipeline.NotificationProcessor
 import com.example.bankingconnector.pipeline.OutcomeNotifier
@@ -43,4 +45,7 @@ abstract class BindingsModule {
 
     @Binds
     abstract fun bindMonitoredAppSource(impl: AppRepository): MonitoredAppSource
+
+    @Binds
+    abstract fun bindClaudeKeyCheck(impl: HttpClaudeKeyCheck): ClaudeKeyCheck
 }
