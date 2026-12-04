@@ -10,6 +10,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,8 +29,19 @@ class AppRepository @Inject constructor(
     /** The monitored apps, with their accounts for the active destination. Follows switches between destinations. */
     val monitored: Flow<List<MonitoredApp>> = settings.activeDestinationChanges.flatMapLatest { apps.all(it) }
 
-    /** Apps with a launcher icon, sorted by name. */
-    suspend fun installedApps(): List<InstalledApp> = withContext(Dispatchers.IO) {
+    /** Holds the installed-app list for the life of the process; see [installedApps]. */
+    private val installed = InstalledAppsCache { queryInstalledApps() }
+
+    /**
+     * Apps with a launcher icon, sorted by name. The phone's package list is read only on the first call in this
+     * process; later calls return the same list. Call it from a user action, such as opening the app list.
+     */
+    suspend fun installedApps(): List<InstalledApp> = installed.get()
+
+    /** The installed list if it was already loaded in this process, else null. Never reads the phone. */
+    fun cachedInstalledApps(): List<InstalledApp>? = installed.peek()
+
+    private suspend fun queryInstalledApps(): List<InstalledApp> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         pm.getInstalledApplications(0)
             .filter { pm.getLaunchIntentForPackage(it.packageName) != null }
@@ -36,13 +49,16 @@ class AppRepository @Inject constructor(
             .sortedBy { it.label.lowercase() }
     }
 
-    /** The installed app's name, or a plain fallback when the app is gone. */
-    fun installedLabel(packageName: String): String = try {
+    /** The installed app's name, or null when the app is not installed. */
+    fun installedLabelOrNull(packageName: String): String? = try {
         val pm = context.packageManager
         pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
     } catch (e: PackageManager.NameNotFoundException) {
-        UNINSTALLED_LABEL
+        null
     }
+
+    /** The installed app's name, or a plain fallback when the app is gone. */
+    fun installedLabel(packageName: String): String = installedLabelOrNull(packageName) ?: UNINSTALLED_LABEL
 
     /** The monitored name, else the installed name, else the fallback. */
     suspend fun appLabel(packageName: String): String =
@@ -63,4 +79,21 @@ class AppRepository @Inject constructor(
     companion object {
         const val UNINSTALLED_LABEL = "Uninstalled app"
     }
+}
+
+/**
+ * Keeps the result of one slow load for as long as this object lives. A caller that arrives while the load is
+ * running waits for it instead of starting another.
+ */
+internal class InstalledAppsCache<T : Any>(private val load: suspend () -> T) {
+    private val mutex = Mutex()
+
+    @Volatile
+    private var value: T? = null
+
+    /** The loaded value, or null if [get] has not finished. Never starts a load. */
+    fun peek(): T? = value
+
+    /** The loaded value, loading it first when needed. */
+    suspend fun get(): T = value ?: mutex.withLock { value ?: load().also { value = it } }
 }

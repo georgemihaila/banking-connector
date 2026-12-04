@@ -20,6 +20,8 @@ import javax.inject.Inject
 data class AppsUiState(
     val monitored: List<MonitoredApp> = emptyList(),
     val installed: List<InstalledApp>? = null,
+    /** True while the installed-app list is being read from the phone. */
+    val installedLoading: Boolean = false,
     val accounts: List<Account> = emptyList(),
     val defaultAccountId: String? = null,
     /** False for a destination that takes no account, such as a CSV file. The account choice is then hidden. */
@@ -32,20 +34,36 @@ class AppsViewModel @Inject constructor(
     private val settings: SettingsRepository,
 ) : ViewModel() {
 
-    private val installed = MutableStateFlow<List<InstalledApp>?>(null)
+    /** Starts as the list already read in this process, if any. Nothing reads the phone's package list until [loadInstalled]. */
+    private val installed = MutableStateFlow(apps.cachedInstalledApps())
+    private val installedLoading = MutableStateFlow(false)
 
-    val uiState: StateFlow<AppsUiState> = combine(apps.monitored, settings.state, installed) { monitored, s, installedApps ->
+    val uiState: StateFlow<AppsUiState> = combine(apps.monitored, settings.state, installed, installedLoading) {
+        monitored, s, installedApps, loading ->
         AppsUiState(
             monitored = monitored,
             installed = installedApps,
+            installedLoading = loading,
             accounts = s.accounts,
             defaultAccountId = s.defaultAccountId,
             requiresAccount = s.activeRequiresAccount,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppsUiState())
 
-    init {
-        viewModelScope.launch { installed.value = apps.installedApps() }
+    /**
+     * Reads the phone's installed apps, unless they are already loaded or loading. Called only when the user opens
+     * the list or starts a search. The repository keeps the result, so coming back to this page does not reread it.
+     */
+    fun loadInstalled() {
+        if (installed.value != null || installedLoading.value) return
+        installedLoading.value = true
+        viewModelScope.launch {
+            try {
+                installed.value = apps.installedApps()
+            } finally {
+                installedLoading.value = false
+            }
+        }
     }
 
     fun setEnabled(app: InstalledApp, enabled: Boolean) = viewModelScope.launch { apps.setEnabled(app, enabled) }

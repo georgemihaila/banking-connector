@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -23,12 +21,11 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SearchBar
-import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +43,7 @@ import com.example.moneymatterconnector.data.MonitoredApp
 import com.example.moneymatterconnector.data.repository.InstalledApp
 import com.example.moneymatterconnector.net.Account
 import com.example.moneymatterconnector.ui.components.AppIcon
+import com.example.moneymatterconnector.ui.components.FloatingSearch
 import com.example.moneymatterconnector.ui.components.SectionTitle
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
 import com.example.moneymatterconnector.ui.components.listContentPadding
@@ -63,12 +61,14 @@ fun AppsScreen(vm: AppsViewModel = hiltViewModel()) {
         state = state,
         onSetEnabled = vm::setEnabled,
         onSetAccount = vm::setAccount,
+        onLoadInstalled = vm::loadInstalled,
     )
 }
 
 /**
  * The stateless Apps page. Monitored apps are listed first; the rest of the installed apps
- * sit under "Add apps", collapsed until you ask for them.
+ * sit under "Add apps", collapsed until you ask for them. The installed list is read from the phone only when
+ * you ask for it, by [onLoadInstalled]: from the toggle, or from a search.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -76,10 +76,15 @@ fun AppsContent(
     state: AppsUiState,
     onSetEnabled: (InstalledApp, Boolean) -> Unit,
     onSetAccount: (InstalledApp, String?) -> Unit,
+    onLoadInstalled: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var showAll by rememberSaveable { mutableStateOf(false) }
     var accountFor by remember { mutableStateOf<MonitoredApp?>(null) }
+    // A search needs the installed list, so it is read as soon as the search has text.
+    val hasQuery = query.isNotBlank()
+    LaunchedEffect(hasQuery) { if (hasQuery) onLoadInstalled() }
 
     val monitored = state.monitored
     val installed = state.installed
@@ -108,7 +113,18 @@ fun AppsContent(
         )
     }
 
-    TopLevelScaffold(title = stringResource(R.string.tab_apps)) { padding ->
+    TopLevelScaffold(
+        title = stringResource(R.string.tab_apps),
+        floatingActionButton = {
+            FloatingSearch(
+                query = query,
+                onQueryChange = { query = it },
+                expanded = searchOpen,
+                onExpandedChange = { searchOpen = it },
+                placeholder = stringResource(R.string.apps_search),
+            )
+        },
+    ) { padding ->
         LazyColumn(
             contentPadding = listContentPadding(padding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -119,24 +135,6 @@ fun AppsContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            item {
-                SearchBar(
-                    inputField = {
-                        SearchBarDefaults.InputField(
-                            query = query,
-                            onQueryChange = { query = it },
-                            onSearch = {},
-                            expanded = false,
-                            onExpandedChange = {},
-                            placeholder = { Text(stringResource(R.string.apps_search)) },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        )
-                    },
-                    expanded = false,
-                    onExpandedChange = {},
-                    modifier = Modifier.fillMaxWidth(),
-                ) {}
             }
 
             if (selected.isNotEmpty()) {
@@ -158,18 +156,26 @@ fun AppsContent(
             item { SectionTitle(stringResource(R.string.apps_add)) }
             item {
                 val loaded = installed
-                if (loaded == null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.size(12.dp))
-                        Text(stringResource(R.string.apps_loading), style = MaterialTheme.typography.bodyMedium)
-                    }
-                } else {
-                    TextButton(onClick = { showAll = !showAll }) {
+                when {
+                    loaded != null -> TextButton(onClick = { showAll = !showAll }) {
                         Text(
                             if (showAvailable && query.isBlank()) stringResource(R.string.apps_hide_installed)
                             else stringResource(R.string.apps_show_installed, available.size),
                         )
+                    }
+                    state.installedLoading || showAll || hasQuery -> Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    ) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.size(12.dp))
+                        Text(stringResource(R.string.apps_loading), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    else -> TextButton(onClick = {
+                        showAll = true
+                        onLoadInstalled()
+                    }) {
+                        Text(stringResource(R.string.apps_show_installed_plain))
                     }
                 }
             }

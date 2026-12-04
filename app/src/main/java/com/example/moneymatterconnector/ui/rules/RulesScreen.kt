@@ -4,13 +4,16 @@ import androidx.activity.compose.BackHandler
 import com.example.moneymatterconnector.ui.components.CardListItem
 import com.example.moneymatterconnector.ui.components.emptyStateItem
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -18,7 +21,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -36,6 +42,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,8 +56,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.moneymatterconnector.R
 import com.example.moneymatterconnector.data.ParseRule
 import com.example.moneymatterconnector.data.RuleSource
+import com.example.moneymatterconnector.data.TxType
 import com.example.moneymatterconnector.ui.components.AppIcon
 import com.example.moneymatterconnector.ui.components.ConfirmDialog
+import com.example.moneymatterconnector.ui.components.EmptyState
+import com.example.moneymatterconnector.ui.components.FloatingSearch
 import com.example.moneymatterconnector.ui.components.StatusPill
 import com.example.moneymatterconnector.ui.components.Tone
 import com.example.moneymatterconnector.ui.components.TopLevelScaffold
@@ -58,9 +68,10 @@ import com.example.moneymatterconnector.ui.components.listContentPadding
 import com.example.moneymatterconnector.ui.components.txTypeLabel
 
 /**
- * Parsing rules: regular expressions that read notifications. Tap a rule to edit it, use the switch to pause it,
- * and the menu to delete it. The button adds a new one. Long-press a rule to select several: then enable,
- * disable or delete the selected rules, or select them all.
+ * Parsing rules: regular expressions that read notifications, grouped by app. Tap an app's header to fold its rules
+ * away. Tap a rule to edit it, use the switch to pause it, and the menu to delete it. The search button, left of
+ * the add button, filters the rules. Long-press a rule to select several: then enable, disable or delete the
+ * selected rules, or select them all.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -97,7 +108,6 @@ fun RulesContent(
     onDeleteSelected: (Set<Long>) -> Unit,
 ) {
     val rules = state.rules
-    val labels = state.appLabels
     val listState = rememberLazyListState()
     // The extended button shrinks to an icon once the list has scrolled.
     val expandButton by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
@@ -105,12 +115,22 @@ fun RulesContent(
     var confirmDeleteSelected by remember { mutableStateOf(false) }
     // The ids picked for a bulk action. Null when the list is not in selection mode.
     var selection by remember { mutableStateOf<Set<Long>?>(null) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    // Packages whose rule groups are folded away. Every group is open while a search runs.
+    var collapsed by remember { mutableStateOf(emptySet<String>()) }
 
     val ruleIds: Set<Long> = rules.mapTo(HashSet()) { it.id }
     // Only rules still in the list count, in case one was deleted while selected.
     val selected: Set<Long> = selection?.intersect(ruleIds) ?: emptySet()
     val selecting = selection != null
     BackHandler(enabled = selecting) { selection = null }
+
+    val searching = query.isNotBlank()
+    val typeLabels = TxType.entries.associateWith { txTypeLabel(it) }
+    val visible = remember(state, query, typeLabels) { filterRules(rules, query, state, typeLabels) }
+    val visibleIds: Set<Long> = visible.mapTo(HashSet()) { it.id }
+    val groups = remember(visible, state.appLabels) { groupRulesByApp(visible, state.appLabels) }
 
     pendingDelete?.let { rule ->
         ConfirmDialog(
@@ -150,20 +170,34 @@ fun RulesContent(
         },
         actions = {
             if (selecting) {
-                val allSelected = rules.isNotEmpty() && selected.size == rules.size
-                TextButton(onClick = { selection = if (allSelected) emptySet() else ruleIds }) {
+                // Select all picks the rules on screen, so a search narrows the bulk action too.
+                val allSelected = visibleIds.isNotEmpty() && selected.containsAll(visibleIds)
+                TextButton(onClick = { selection = if (allSelected) emptySet() else selected + visibleIds }) {
                     Text(stringResource(if (allSelected) R.string.action_select_none else R.string.action_select_all))
                 }
             }
         },
         floatingActionButton = {
             if (!selecting) {
-                ExtendedFloatingActionButton(
-                    onClick = onNewRule,
-                    expanded = expandButton,
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text(stringResource(R.string.rules_new)) },
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    FloatingSearch(
+                        query = query,
+                        onQueryChange = { query = it },
+                        expanded = searchOpen,
+                        onExpandedChange = { searchOpen = it },
+                        placeholder = stringResource(R.string.rules_search_hint),
+                    )
+                    ExtendedFloatingActionButton(
+                        onClick = onNewRule,
+                        // While the search is open the add button is an icon, so both fit beside each other.
+                        expanded = expandButton && !searchOpen,
+                        icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                        text = { Text(stringResource(R.string.rules_new)) },
+                    )
+                }
             }
         },
         bottomBar = {
@@ -197,21 +231,48 @@ fun RulesContent(
                 )
             }
             emptyStateItem(show = rules.isEmpty(), icon = Icons.AutoMirrored.Filled.Rule, title = R.string.rules_empty_title, body = R.string.rules_empty_body)
-            items(rules, key = { it.id }) { rule ->
-                RuleRow(
-                    rule = rule,
-                    appLabel = labels[rule.packageName] ?: rule.packageName,
-                    selecting = selecting,
-                    checked = rule.id in selected,
-                    onToggle = { onToggle(rule, it) },
-                    onOpen = { onEditRule(rule.id) },
-                    onLongPress = { selection = setOf(rule.id) },
-                    onSelect = {
-                        selection = if (rule.id in selected) selected - rule.id else selected + rule.id
-                    },
-                    onDelete = { pendingDelete = rule },
-                    modifier = Modifier.animateItem(),
-                )
+            if (searching && visible.isEmpty() && rules.isNotEmpty()) {
+                item {
+                    EmptyState(
+                        icon = Icons.Filled.Search,
+                        title = stringResource(R.string.rules_search_empty, query.trim()),
+                        body = stringResource(R.string.rules_search_empty_body),
+                    )
+                }
+            }
+            groups.forEach { group ->
+                val open = searching || group.packageName !in collapsed
+                stickyHeader(key = "app-${group.packageName}") {
+                    AppGroupHeader(
+                        packageName = group.packageName,
+                        label = group.label,
+                        count = group.rules.size,
+                        open = open,
+                        // While searching the groups stay open, so the chevron is hidden and the header is inert.
+                        showChevron = !searching,
+                        onToggle = {
+                            collapsed = if (open) collapsed + group.packageName else collapsed - group.packageName
+                        },
+                    )
+                }
+                if (open) {
+                    items(group.rules, key = { it.id }) { rule ->
+                        RuleRow(
+                            rule = rule,
+                            appLabel = group.label,
+                            selecting = selecting,
+                            checked = rule.id in selected,
+                            onToggle = { onToggle(rule, it) },
+                            onOpen = { onEditRule(rule.id) },
+                            onLongPress = { selection = setOf(rule.id) },
+                            onSelect = {
+                                selection = if (rule.id in selected) selected - rule.id else selected + rule.id
+                            },
+                            onDelete = { pendingDelete = rule },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
             }
         }
     }
@@ -237,6 +298,52 @@ private fun SelectionBar(
             TextButton(onClick = onDisable, enabled = count > 0) { Text(stringResource(R.string.action_disable)) }
             TextButton(onClick = onDelete, enabled = count > 0) {
                 Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+/**
+ * The sticky header over one app's rules: icon, app label (or package name), rule count, and a chevron that folds
+ * the group. With [showChevron] false the header only shows the group, and taps do nothing.
+ */
+@Composable
+private fun AppGroupHeader(
+    packageName: String,
+    label: String,
+    count: Int,
+    open: Boolean,
+    showChevron: Boolean,
+    onToggle: () -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = showChevron, onClick = onToggle)
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon(packageName, size = 28.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                pluralStringResource(R.plurals.rules_count, count, count),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (showChevron) {
+                Icon(
+                    if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = stringResource(if (open) R.string.action_collapse else R.string.action_expand),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
