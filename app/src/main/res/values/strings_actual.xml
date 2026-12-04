@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="actual_field_url">actual-http-api address</string>
+    <string name="actual_hint_url">The address of the actual-http-api wrapper, for example http://192.168.1.20:5007. You run the wrapper yourself, next to your Actual Budget server. Test connection lists your accounts and categories.</string>
+    <string name="actual_field_api_key">API key</string>
+    <string name="actual_hint_api_key">The API_KEY you set when you started actual-http-api. It is stored on this phone only.</string>
+    <string name="actual_field_budget_id">Budget sync ID</string>
+    <string name="actual_hint_budget_id">In Actual Budget, open Settings, then Show advanced settings, then Sync ID.</string>
+    <string name="actual_field_encryption_password">Budget encryption password</string>
+    <string name="actual_hint_encryption_password">Only if the budget uses end-to-end encryption. Leave it empty otherwise. Use plain ASCII characters, because it is sent as an HTTP header.</string>
+</resources>
