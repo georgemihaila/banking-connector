@@ -4,6 +4,7 @@ import com.example.bankingconnector.destination.OutgoingTransaction
 import com.example.bankingconnector.data.TxType
 import com.example.bankingconnector.net.Account
 import com.example.bankingconnector.net.Category
+import com.example.bankingconnector.net.HttpResult
 import com.example.bankingconnector.net.LenientJson
 import com.example.bankingconnector.net.call
 import com.example.bankingconnector.net.orThrow
@@ -22,10 +23,19 @@ import kotlinx.serialization.json.put
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.util.concurrent.TimeUnit
+
+/**
+ * An amount in a currency other than the account's, kept on the transaction as MoneyMatter's original amount.
+ * [amount] is what the bank charged, in [currency].
+ */
+data class ForeignAmount(val amount: BigDecimal, val currency: String)
 
 /**
  * Talks to a MoneyMatter (budget-tracker) instance: email/password sign-in with a session cookie,
@@ -74,7 +84,24 @@ class MoneyMatterClient(
     suspend fun accounts(): List<Account> = getList("/api/v1/accounts") { obj ->
         val id = obj.str("id") ?: return@getList null
         if (obj.str("status") == STATUS_ARCHIVED) return@getList null
-        Account(id, obj.str("name") ?: id)
+        Account(id, obj.str("name") ?: id, currency = obj.str("currencyCode")?.uppercase())
+    }
+
+    /**
+     * How many [to] units one [from] unit was worth on [date], from MoneyMatter's own rates
+     * (GET /api/v1/currencies/rates/pair). Null when MoneyMatter has no rate for that pair and date.
+     */
+    suspend fun exchangeRate(from: String, to: String, date: LocalDate): BigDecimal? = withContext(Dispatchers.IO) {
+        val url = "$baseUrl/api/v1/currencies/rates/pair".toHttpUrl().newBuilder()
+            .addQueryParameter("from", from)
+            .addQueryParameter("to", to)
+            .addQueryParameter("date", date.toString())
+            .build()
+        val result = sendResult(baseRequest(url.toString()).get())
+        if (result.code == 404) return@withContext null
+        val root = LenientJson.parseToJsonElement(result.orThrow("MoneyMatter exchange rate")).jsonObject
+        val data = (root["data"] as? JsonObject) ?: (root["response"] as? JsonObject) ?: root
+        (data["rate"] as? JsonPrimitive)?.contentOrNull?.toBigDecimalOrNull()
     }
 
     suspend fun categories(): List<Category> = getList("/api/v1/categories") { obj ->
@@ -103,13 +130,29 @@ class MoneyMatterClient(
         return created.str("id") ?: error("MoneyMatter did not return an id for the new tag")
     }
 
-    /** Creates one transaction. Returns the server id when the response contains one. */
-    suspend fun createTransaction(tx: OutgoingTransaction, accountId: String, tagId: String): String? =
+    /**
+     * Creates one transaction. [amount] and [currency] are the account's own (the defaults are the transaction's, for
+     * an account in the same currency). [original] is the amount the bank charged, when it was in another currency.
+     * Returns the server id when the response contains one.
+     */
+    suspend fun createTransaction(
+        tx: OutgoingTransaction,
+        accountId: String,
+        tagId: String,
+        amount: BigDecimal = tx.amount,
+        currency: String = tx.currency,
+        original: ForeignAmount? = null,
+    ): String? =
         withContext(Dispatchers.IO) {
             val body = buildJsonObject {
                 put("accountId", accountId)
-                put("amount", tx.amount)
-                put("currency", tx.currency)
+                put("amount", amount)
+                put("currency", currency)
+                // MoneyMatter stores the foreign amount next to the account amount, and wants both or neither.
+                original?.let {
+                    put("originalAmount", it.amount)
+                    put("originalCurrencyCode", it.currency)
+                }
                 put("transactionType", if (tx.type == TxType.INCOME) "income" else "expense")
                 put("time", Instant.ofEpochMilli(tx.occurredAt).toString())
                 tx.note?.take(MAX_NOTE_LENGTH)?.takeIf { it.isNotBlank() }?.let { put("note", it) }
@@ -175,15 +218,18 @@ class MoneyMatterClient(
         .header("Origin", baseUrl)
         .header("Accept", "application/json")
 
-    /** Runs a request; on 401 signs in again once and retries. */
-    private suspend fun send(builder: Request.Builder): String = withContext(Dispatchers.IO) {
+    /** Runs a request; on 401 signs in again once and retries. Throws on any other refusal. */
+    private suspend fun send(builder: Request.Builder): String = sendResult(builder).orThrow("MoneyMatter")
+
+    /** Like [send], but returns the response whatever its status, so a caller can treat one status as normal. */
+    private suspend fun sendResult(builder: Request.Builder): HttpResult = withContext(Dispatchers.IO) {
         val hasSession = synchronized(cookies) { cookies.isNotEmpty() }
         if (!hasSession) signIn()
         val request = builder.build()
         val first = http.call(request)
-        if (first.code != 401) return@withContext first.orThrow("MoneyMatter")
+        if (first.code != 401) return@withContext first
         signIn()
-        http.call(request).orThrow("MoneyMatter")
+        http.call(request)
     }
 
     companion object {

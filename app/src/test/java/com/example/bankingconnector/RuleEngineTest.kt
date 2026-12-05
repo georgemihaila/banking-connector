@@ -112,6 +112,43 @@ class RuleEngineTest {
         assertNull(RuleEngine.problem("Ai plătit .*", text, null))
     }
 
+    /** The shape of a card notification in a foreign currency, with the card digits and names made up. */
+    private val foreignCard =
+        "Tranz SAMPLE. Suma 7.31 USD. Card nr. ***0000, SAMPLE NAME. 02.11.26 09:15. " +
+            "Suma disponibila: 12345.67 RON. Comerciant: EXAMPLE MERCHANT, XX,+10000000000,"
+
+    @Test
+    fun currencyNextToAmountReadsTheCodeBesideThatAmount() {
+        assertEquals("USD", RuleEngine.currencyNextToAmount(foreignCard, "7.31"))
+        // The balance is in RON, but only the code beside the transaction amount is used.
+        assertEquals("RON", RuleEngine.currencyNextToAmount(foreignCard, "12345.67"))
+    }
+
+    @Test
+    fun currencyNextToAmountIgnoresWordsThatAreNotCurrencies() {
+        assertNull(RuleEngine.currencyNextToAmount("Paid 5.00 TRA here", "5.00"))
+    }
+
+    @Test
+    fun currencyNextToAmountNeedsTheWholeAmount() {
+        // 17.31 must not count as 7.31.
+        assertNull(RuleEngine.currencyNextToAmount("Paid 17.31 RON here", "7.31"))
+    }
+
+    @Test
+    fun draftReadsTheCurrencyBesideTheAmountWhenTheRuleHasNoCurrencyGroup() {
+        val groups = RuleEngine.match("""Suma (?<amount>\d+\.\d{2})""", foreignCard)!!
+        val draft = RuleEngine.draft(groups, TxType.EXPENSE, "RON", text = foreignCard)!!
+        assertEquals(731L, draft.amountMinor)
+        assertEquals("USD", draft.currency)
+    }
+
+    @Test
+    fun draftFallsBackToTheDefaultCurrencyWithoutText() {
+        val groups = RuleEngine.match("""Suma (?<amount>\d+\.\d{2})""", foreignCard)!!
+        assertEquals("RON", RuleEngine.draft(groups, TxType.EXPENSE, "RON")!!.currency)
+    }
+
     @Test
     fun notificationTextSkipsBlankParts() {
         assertEquals("Title | Body", RuleEngine.notificationText("Title", "Body"))

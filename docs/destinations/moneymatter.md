@@ -43,6 +43,19 @@ Lists may be a bare array, or be under `response`, `data`, `items` or `results`.
 
 Amounts are positive. The type field carries the direction. Two decimals are assumed for every currency, as the app has always done.
 
+## Foreign currency
+
+MoneyMatter keeps each transaction in its account's currency. If a transaction's currency differs from the chosen account's:
+
+1. The app reads the account's `currencyCode` from `GET /api/v1/accounts`.
+2. It asks `GET /api/v1/currencies/rates/pair?from=<tx currency>&to=<account currency>&date=<YYYY-MM-DD>` for the rate on the transaction's date. The date is in the phone's time zone.
+3. The sent `amount` is the transaction amount times that rate, rounded to two decimals, in the account's currency.
+4. The bank's amount goes in `originalAmount`, with its code in `originalCurrencyCode`. MoneyMatter requires both or neither.
+
+If MoneyMatter has no rate for the pair and date (404), the send fails with a message and is retried later, so nothing is recorded in the wrong currency. A currency the server does not report for the account is sent unchanged.
+
+The path `/api/v1/currencies/rates/pair` comes from the backend's route mount (`setup-routes.ts`). The response field `data.rate` was read from the backend source, not from a live server, so check the figures against a real server before relying on them.
+
 ## Idempotency
 
 MoneyMatter has no idempotency or external-id field in the calls above, so the app cannot ask the server to ignore a retry.

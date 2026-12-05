@@ -6,8 +6,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class Category(val id: String, val name: String, val parentId: String? = null)
 
+/** [currency] is the ISO code the account is kept in, when the destination reports one. */
 @Serializable
-data class Account(val id: String, val name: String)
+data class Account(val id: String, val name: String, val currency: String? = null)
 
 /** What Claude returns for one notification. Field names match the JSON the system prompt asks for. */
 @Serializable

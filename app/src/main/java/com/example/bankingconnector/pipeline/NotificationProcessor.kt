@@ -63,7 +63,7 @@ class NotificationProcessor @Inject constructor(
                 setResult(n, NotifStatus.IGNORED, "Matched an ignore rule", rule.id, null)
                 return
             }
-            val draft = RuleEngine.draft(groups, rule.type, settings.defaultCurrency)
+            val draft = RuleEngine.draft(groups, rule.type, settings.defaultCurrency, text = fullText)
             if (draft == null) {
                 setResult(n, NotifStatus.UNCLASSIFIED, "Rule matched but no amount was found", rule.id, null)
                 return
@@ -135,7 +135,10 @@ class NotificationProcessor @Inject constructor(
         val draft = Draft(
             type = type,
             amountMinor = amount,
-            currency = result.currency?.uppercase() ?: settings.defaultCurrency,
+            // The code beside the amount in the notification comes first: it is what the bank actually printed.
+            currency = RuleEngine.currencyNextToAmount(fullText, result.amount)
+                ?: result.currency?.uppercase()
+                ?: settings.defaultCurrency,
             merchant = result.merchant,
             cardLast4 = result.cardLast4?.takeLast(4),
         )

@@ -121,11 +121,15 @@ class MoneyMatterDestinationTest {
         assertEquals(2, server.requestCount)
     }
 
+    /** The "bank" account in RON, as MoneyMatter lists it. */
+    private fun ronAccount() = json("""[{"id":"bank","name":"Bank","currencyCode":"RON"}]""")
+
     @Test
     fun expenseIsSentWithTheAutoImportTagAndReturnsTheServerId() = runTest {
         server.enqueue(signIn())
         server.enqueue(json("[]"))
         server.enqueue(json("""{"response":{"id":"tag-1"}}"""))
+        server.enqueue(ronAccount())
         server.enqueue(json("""{"response":[{"id":"srv-1","type":"expense"}]}"""))
 
         val remoteId = destination().send(transaction())
@@ -135,6 +139,7 @@ class MoneyMatterDestinationTest {
         assertEquals("POST /api/v1/auth/sign-in/email", next())
         assertEquals("GET /api/v1/tags", next())
         assertEquals("POST /api/v1/tags", next())
+        assertEquals("GET /api/v1/accounts", next())
         assertEquals("POST /api/v1/transactions", next())
     }
 
@@ -142,11 +147,13 @@ class MoneyMatterDestinationTest {
     fun sentExpenseHasTheMoneyMatterFields() = runTest {
         memo.put(MoneyMatterDestination.TAG_MEMO, "tag-1")
         server.enqueue(signIn())
+        server.enqueue(ronAccount())
         server.enqueue(json("""{"id":"srv-2"}"""))
 
         destination().send(transaction())
 
         server.takeRequest() // sign-in
+        server.takeRequest() // accounts
         val request = server.takeRequest()
         val body = body(request)
         assertEquals("12.50", body["amount"]!!.jsonPrimitive.content)
@@ -164,11 +171,13 @@ class MoneyMatterDestinationTest {
     fun incomeLegIsSentAsIncomeWithoutCategory() = runTest {
         memo.put(MoneyMatterDestination.TAG_MEMO, "tag-1")
         server.enqueue(signIn())
+        server.enqueue(ronAccount())
         server.enqueue(json("""{"id":"srv-3"}"""))
 
         destination().send(transaction(type = TxType.INCOME, categoryId = null))
 
-        server.takeRequest()
+        server.takeRequest() // sign-in
+        server.takeRequest() // accounts
         val body = body(server.takeRequest())
         assertEquals("income", body["transactionType"]!!.jsonPrimitive.content)
         assertNull(body["categoryId"])
@@ -178,11 +187,13 @@ class MoneyMatterDestinationTest {
     fun longNoteIsCutToTheServerLimit() = runTest {
         memo.put(MoneyMatterDestination.TAG_MEMO, "tag-1")
         server.enqueue(signIn())
+        server.enqueue(ronAccount())
         server.enqueue(json("""{"id":"srv-4"}"""))
 
         destination().send(transaction(note = "x".repeat(1500)))
 
-        server.takeRequest()
+        server.takeRequest() // sign-in
+        server.takeRequest() // accounts
         val note = body(server.takeRequest())["note"]!!.jsonPrimitive.content
         assertEquals(1000, note.length)
     }
@@ -203,6 +214,7 @@ class MoneyMatterDestinationTest {
     fun refusedSendIsAnHttpStatusException() = runTest {
         memo.put(MoneyMatterDestination.TAG_MEMO, "tag-1")
         server.enqueue(signIn())
+        server.enqueue(ronAccount())
         server.enqueue(MockResponse().setResponseCode(500).setBody("boom"))
 
         try {
@@ -247,6 +259,78 @@ class MoneyMatterDestinationTest {
         }
         assertTrue(failed)
         assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun foreignCurrencyIsConvertedToTheAccountCurrencyAndTheOriginalIsKept() = runTest {
+        memo.put(MoneyMatterDestination.TAG_MEMO, "tag-1")
+        server.enqueue(signIn())
+        server.enqueue(ronAccount())
+        server.enqueue(json("""{"data":{"baseCode":"USD","quoteCode":"RON","rate":0.2}}"""))
+        server.enqueue(json("""{"id":"srv-5"}"""))
+
+        destination().send(transaction().copy(currency = "USD", amountMinor = 731))
+
+        server.takeRequest() // sign-in
+        server.takeRequest() // accounts
+        val rate = next()
+        assertTrue(rate, rate.startsWith("GET /api/v1/currencies/rates/pair?from=USD&to=RON&date="))
+        val body = body(server.takeRequest())
+        assertEquals("1.46", body["amount"]!!.jsonPrimitive.content)
+        assertEquals("RON", body["currency"]!!.jsonPrimitive.content)
+        assertEquals("7.31", body["originalAmount"]!!.jsonPrimitive.content)
+        assertEquals("USD", body["originalCurrencyCode"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun sameCurrencyIsSentWithoutAnyOriginalAmount() = runTest {
+        memo.put(MoneyMatterDestination.TAG_MEMO, "tag-1")
+        server.enqueue(signIn())
+        server.enqueue(ronAccount())
+        server.enqueue(json("""{"id":"srv-6"}"""))
+
+        destination().send(transaction())
+
+        server.takeRequest() // sign-in
+        server.takeRequest() // accounts
+        val body = body(server.takeRequest())
+        assertEquals("12.50", body["amount"]!!.jsonPrimitive.content)
+        assertNull(body["originalAmount"])
+        assertNull(body["originalCurrencyCode"])
+    }
+
+    @Test
+    fun accountWithoutAReportedCurrencyIsSentAsItIs() = runTest {
+        memo.put(MoneyMatterDestination.TAG_MEMO, "tag-1")
+        server.enqueue(signIn())
+        server.enqueue(json("""[{"id":"bank","name":"Bank"}]"""))
+        server.enqueue(json("""{"id":"srv-7"}"""))
+
+        destination().send(transaction().copy(currency = "USD", amountMinor = 731))
+
+        server.takeRequest() // sign-in
+        server.takeRequest() // accounts
+        val body = body(server.takeRequest())
+        assertEquals("7.31", body["amount"]!!.jsonPrimitive.content)
+        assertEquals("USD", body["currency"]!!.jsonPrimitive.content)
+        assertNull(body["originalAmount"])
+    }
+
+    @Test
+    fun missingRateFailsTheSendSoItIsRetried() = runTest {
+        memo.put(MoneyMatterDestination.TAG_MEMO, "tag-1")
+        server.enqueue(signIn())
+        server.enqueue(ronAccount())
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"message":"no rate"}"""))
+
+        try {
+            destination().send(transaction().copy(currency = "USD", amountMinor = 731))
+            fail("A missing rate must fail the send")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("USD to RON"))
+        }
+        // Nothing was created: the last request was the rate lookup, not a transaction.
+        assertEquals(3, server.requestCount)
     }
 
     private class MapMemo : DestinationMemo {

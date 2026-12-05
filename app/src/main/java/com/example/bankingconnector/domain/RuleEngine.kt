@@ -3,6 +3,7 @@ package com.example.bankingconnector.domain
 import com.example.bankingconnector.data.TxType
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.util.Currency
 import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
 
@@ -48,15 +49,37 @@ object RuleEngine {
 
     fun isValid(pattern: String): Boolean = compileOrNull(pattern) != null
 
-    fun draft(groups: Map<String, String>, type: TxType, defaultCurrency: String): Draft? {
+    /**
+     * The transaction a rule read from a notification. Its currency is the rule's currency group when it has one,
+     * otherwise the code written beside the amount in [text], otherwise [defaultCurrency].
+     */
+    fun draft(groups: Map<String, String>, type: TxType, defaultCurrency: String, text: String? = null): Draft? {
         val amount = groups["amount"]?.let(::parseAmountMinor) ?: return null
         return Draft(
             type = type,
             amountMinor = amount,
-            currency = groups["currency"]?.uppercase() ?: defaultCurrency,
+            currency = groups["currency"]?.uppercase()
+                ?: text?.let { currencyNextToAmount(it, groups["amount"]) }
+                ?: defaultCurrency,
             merchant = groups["merchant"],
             cardLast4 = groups["card"]?.takeLast(4),
         )
+    }
+
+    private val ISO_CODES: Set<String> by lazy { Currency.getAvailableCurrencies().map { it.currencyCode }.toSet() }
+
+    /**
+     * The ISO currency code written right after [amount] (or right before it) in [text], such as "USD" in
+     * "6.05 USD", or null when there is none. Only a code beside the amount counts, so a balance in another
+     * currency elsewhere in the text is not taken as the transaction's currency.
+     */
+    fun currencyNextToAmount(text: String, amount: String?): String? {
+        if (amount.isNullOrBlank()) return null
+        val quoted = Regex.escape(amount.trim())
+        val after = Regex("(?<![\\d.,])$quoted(?![\\d])\\s*([A-Z]{3})(?![A-Za-z])")
+        val before = Regex("(?<![A-Za-z])([A-Z]{3})\\s*(?<![\\d.,])$quoted(?![\\d])")
+        val code = after.find(text)?.groupValues?.get(1) ?: before.find(text)?.groupValues?.get(1) ?: return null
+        return code.takeIf { it in ISO_CODES }
     }
 
     /** Checks that an AI-written pattern matches the notification and extracts the expected amount. */
