@@ -79,11 +79,13 @@ class MoneyMatterClient(
 
     /**
      * The accounts that can take transactions. MoneyMatter returns archived accounts too, with `"status": "archived"`,
-     * so they are left out here; an account with no status is treated as active.
+     * so they are left out here; an account with no status is treated as active. Vehicle and asset accounts are
+     * left out as well: MoneyMatter only accepts its own valuations on them, so an income or expense sent there fails.
      */
     suspend fun accounts(): List<Account> = getList("/api/v1/accounts") { obj ->
         val id = obj.str("id") ?: return@getList null
         if (obj.str("status") == STATUS_ARCHIVED) return@getList null
+        if (obj.str("accountCategory") in VALUE_ONLY_CATEGORIES) return@getList null
         Account(id, obj.str("name") ?: id, currency = obj.str("currencyCode")?.uppercase())
     }
 
@@ -237,6 +239,8 @@ class MoneyMatterClient(
         const val AUTO_IMPORT_TAG = "Auto-imported"
         /** The `status` MoneyMatter gives an account that has been archived. */
         private const val STATUS_ARCHIVED = "archived"
+        /** `accountCategory` values of vehicles and assets. MoneyMatter rejects income and expenses on them (v0.35.0). */
+        private val VALUE_ONLY_CATEGORIES = setOf("vehicle", "asset")
         private const val AUTO_IMPORT_TAG_COLOR = "#6B7280"
 
         /** MoneyMatter refuses longer notes. */

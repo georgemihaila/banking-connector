@@ -76,6 +76,26 @@ class MoneyMatterDestinationTest {
     )
 
     @Test
+    fun vehicleAndAssetAccountsAreLeftOutOfTheCatalog() = runTest {
+        server.enqueue(signIn())
+        server.enqueue(
+            json(
+                """[
+                    {"id":"bank","name":"Bank","accountCategory":"general"},
+                    {"id":"car","name":"Car","accountCategory":"vehicle"},
+                    {"id":"flat","name":"Flat","accountCategory":"asset"},
+                    {"id":"cash","name":"Cash"}
+                ]""",
+            ),
+        )
+        server.enqueue(json("""{"response":[]}"""))
+
+        val catalog = destination().connect()
+
+        assertEquals(listOf("bank", "cash"), catalog.accounts.map { it.id })
+    }
+
+    @Test
     fun archivedAccountsAreLeftOutOfTheCatalog() = runTest {
         server.enqueue(signIn())
         server.enqueue(

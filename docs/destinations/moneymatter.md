@@ -17,7 +17,7 @@ Fields: `url` (server address, no trailing slash), `email`, `password`. All thre
 
 | Method and path | Used for | Notes |
 |---|---|---|
-| `GET /api/v1/accounts` | catalog, ping | Array of `{id, name}`. |
+| `GET /api/v1/accounts` | catalog, ping | Array of `{id, name, status, accountCategory, currencyCode}`. Archived, vehicle and asset accounts are left out of the catalog. |
 | `GET /api/v1/categories` | catalog | Array of `{id, name, parentId}`. |
 | `GET /api/v1/tags` | find the "Auto-imported" tag | Array of `{id, name}`, matched case-insensitively. |
 | `POST /api/v1/tags` | create the tag if it is missing | Body `{name: "Auto-imported", color: "#6B7280"}`. Id is read from `response.id`, `data.id`, or `id`. |
