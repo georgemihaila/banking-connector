@@ -42,6 +42,7 @@ val LocalSnackbarHostState = staticCompositionLocalOf<SnackbarHostState> {
 @Composable
 fun TopLevelScaffold(
     title: String,
+    subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
@@ -51,7 +52,20 @@ fun TopLevelScaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+                title = {
+                    if (subtitle == null) {
+                        Text(title, style = MaterialTheme.typography.titleLarge)
+                    } else {
+                        Column {
+                            Text(title, style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                subtitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
                 actions = actions,
             )
         },

@@ -71,8 +71,8 @@ import com.example.bankingconnector.ui.components.listContentPadding
 import com.example.bankingconnector.ui.components.txTypeLabel
 
 /**
- * Parsing rules: regular expressions that read notifications, grouped by app. Tap an app's header to fold its rules
- * away. Tap a rule to edit it, use the switch to pause it, and the menu to delete it. The search button, left of
+ * Parsing rules: regular expressions that read notifications, grouped by app. Each app's rules start folded; tap its
+ * header to open them, and tap it again to fold them away. The title shows how many rules there are in total. Tap a rule to edit it, use the switch to pause it, and the menu to delete it. The search button, left of
  * the add button, filters the rules. Long-press a rule to select several: then enable, disable or delete the
  * selected rules, or select them all.
  */
@@ -120,8 +120,8 @@ fun RulesContent(
     var selection by remember { mutableStateOf<Set<Long>?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    // Packages whose rule groups are folded away. Every group is open while a search runs.
-    var collapsed by remember { mutableStateOf(emptySet<String>()) }
+    // Packages whose rule groups are open. Every group starts folded; every group is open while a search runs.
+    var expanded by remember { mutableStateOf(emptySet<String>()) }
 
     val ruleIds: Set<Long> = rules.mapTo(HashSet()) { it.id }
     // Only rules still in the list count, in case one was deleted while selected.
@@ -171,6 +171,8 @@ fun RulesContent(
         } else {
             stringResource(R.string.tab_rules)
         },
+        // The total across all apps, not the number left after a search.
+        subtitle = if (selecting) null else pluralStringResource(R.plurals.rules_count, rules.size, rules.size),
         actions = {
             if (selecting) {
                 // Select all picks the rules on screen, so a search narrows the bulk action too.
@@ -246,7 +248,7 @@ fun RulesContent(
                 }
             }
             groups.forEach { group ->
-                val open = searching || group.packageName !in collapsed
+                val open = searching || group.packageName in expanded
                 stickyHeader(key = "app-${group.packageName}") {
                     AppGroupHeader(
                         packageName = group.packageName,
@@ -256,7 +258,7 @@ fun RulesContent(
                         // While searching the groups stay open, so the chevron is hidden and the header is inert.
                         showChevron = !searching,
                         onToggle = {
-                            collapsed = if (open) collapsed + group.packageName else collapsed - group.packageName
+                            expanded = if (open) expanded - group.packageName else expanded + group.packageName
                         },
                     )
                 }
