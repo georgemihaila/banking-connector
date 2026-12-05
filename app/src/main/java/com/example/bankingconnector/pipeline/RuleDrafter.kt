@@ -7,6 +7,7 @@ import com.example.bankingconnector.destination.DestinationSettings
 import com.example.bankingconnector.data.Settings
 import com.example.bankingconnector.data.TxType
 import com.example.bankingconnector.domain.RuleEngine
+import com.example.bankingconnector.data.ClaudePurpose
 import com.example.bankingconnector.net.ClaudeClassifierFactory
 import com.example.bankingconnector.net.ClaudePrompts
 import java.math.BigDecimal
@@ -61,7 +62,9 @@ class RuleDrafter @Inject constructor(
             .filter { it.isNotBlank() }
             .joinToString(" ")
         val result = try {
-            classifierFactory.create().classify(appLabel, title, example, categories, hints)
+            classifierFactory.create().classify(
+                appLabel, title, example, categories, purpose = ClaudePurpose.DRAFT, hints = hints,
+            )
         } catch (e: Exception) {
             return failed("Claude error: ${e.message?.take(200)}")
         }

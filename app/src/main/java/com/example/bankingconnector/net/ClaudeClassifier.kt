@@ -1,10 +1,16 @@
 package com.example.bankingconnector.net
 
+import com.example.bankingconnector.data.ClaudePurpose
+import com.example.bankingconnector.data.ClaudeUsage
+import com.example.bankingconnector.data.ClaudeUsageDao
 import com.example.bankingconnector.data.Settings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -52,12 +58,16 @@ class ClaudeClassifier(
     private val apiKey: String,
     private val model: String,
     private val systemPrompt: String,
+    private val endpoint: String = "https://api.anthropic.com/v1/messages",
+    /** Called once for each call Claude answered, with the tokens it used. */
+    private val recordUsage: suspend (ClaudeUsage) -> Unit = {},
 ) {
     suspend fun classify(
         appLabel: String,
         title: String,
         text: String,
         categories: List<Category>,
+        purpose: ClaudePurpose,
         hints: String = "",
     ): Classification = withContext(Dispatchers.IO) {
         val categoryLines = categories.joinToString("\n") { "${it.id}: ${it.name}" }
@@ -77,13 +87,25 @@ class ClaudeClassifier(
         }
 
         val request = Request.Builder()
-            .url("https://api.anthropic.com/v1/messages")
+            .url(endpoint)
             .header("x-api-key", apiKey)
             .header("anthropic-version", "2023-06-01")
             .post(body.toJsonBody())
             .build()
 
         val root = LenientJson.parseToJsonElement(http.call(request).orThrow("Claude")).jsonObject
+        // Counted as soon as Claude answers, even if its reply is then unusable: those tokens were still spent.
+        root["usage"]?.jsonObject?.let { usage ->
+            recordUsage(
+                ClaudeUsage(
+                    at = System.currentTimeMillis(),
+                    purpose = purpose,
+                    model = model,
+                    inputTokens = usage.intMember("input_tokens"),
+                    outputTokens = usage.intMember("output_tokens"),
+                ),
+            )
+        }
         val text = root["content"]!!.jsonArray
             .first { it.jsonObject["type"]?.jsonPrimitive?.content == "text" }
             .jsonObject["text"]!!.jsonPrimitive.content
@@ -97,11 +119,25 @@ class ClaudeClassifier(
 class ClaudeClassifierFactory @Inject constructor(
     private val http: OkHttpClient,
     private val settings: Settings,
+    private val usage: ClaudeUsageDao,
 ) {
     fun create(): ClaudeClassifier = ClaudeClassifier(
         http,
         settings.claudeKey,
         settings.claudeModel,
         ClaudePrompts.compose(settings.claudeSystemPrompt, settings.claudeRegexPrompt),
+        recordUsage = { row ->
+            // Counting is best effort: a failed write must not throw away the answer Claude has already given.
+            try {
+                usage.insert(row)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Dropped. The Settings counts will be short by this call.
+            }
+        },
     )
 }
+
+/** A token count from a usage object, or 0 when the field is missing. */
+private fun JsonObject.intMember(key: String): Int = this[key]?.jsonPrimitive?.intOrNull ?: 0

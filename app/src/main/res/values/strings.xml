@@ -196,6 +196,16 @@
     <string name="settings_claude_system_prompt">Classification instructions</string>
     <string name="settings_claude_regex_prompt">Regex instructions</string>
     <string name="settings_claude_prompt_reset">Reset to default</string>
+    <string name="settings_claude_usage">Usage on this phone</string>
+    <string name="settings_claude_usage_hint">Counts the calls this phone made to Claude and the tokens each one used. Costs use the prices in the app, so check them against your Anthropic bill.</string>
+    <string name="settings_claude_usage_today">Today</string>
+    <string name="settings_claude_usage_month">This month</string>
+    <string name="settings_claude_usage_none">No calls yet.</string>
+    <string name="settings_claude_usage_line">%1$s: %2$s calls, %3$s in, %4$s out, %5$s</string>
+    <string name="settings_claude_usage_cost">about $%1$s</string>
+    <string name="settings_claude_usage_no_price">no price set</string>
+    <string name="settings_claude_usage_total">Total about $%1$s</string>
+    <string name="settings_claude_usage_reset">Reset counts</string>
     <string name="settings_currency">Default currency</string>
     <string name="settings_dedup_label">Duplicate window (minutes)</string>
     <string name="settings_dedup_hint">A payment with the same amount and currency as a transaction recorded within this many minutes before or after it is skipped as a duplicate, provided the account and card match when both are known. An emptied box uses 5 minutes.</string>

@@ -1,17 +1,27 @@
 package com.example.bankingconnector.ui.settings
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.bankingconnector.data.ClaudeUsageDao
+import com.example.bankingconnector.data.ModelUsageTotal
 import com.example.bankingconnector.data.Settings
 import com.example.bankingconnector.data.repository.SettingsRepository
+import com.example.bankingconnector.net.ClaudePricing
 import com.example.bankingconnector.net.ClaudePrompts
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 /** The Claude page: the key, model and the two instructions being edited, and whether the key is shown. */
@@ -23,10 +33,53 @@ data class ClaudeSettingsUiState(
     val showKey: Boolean = false,
 )
 
+/** One model's use over a period. [costUsd] is null when the model has no price in [ClaudePricing]. */
+data class UsageLine(
+    val model: String,
+    val calls: Int,
+    val inputTokens: Long,
+    val outputTokens: Long,
+    val costUsd: Double?,
+)
+
+/** Each model's use over one period. [totalUsd] is set only when every model in it has a price. */
+data class UsagePeriod(val lines: List<UsageLine>) {
+    val totalUsd: Double? =
+        if (lines.isNotEmpty() && lines.all { it.costUsd != null }) lines.sumOf { it.costUsd ?: 0.0 } else null
+}
+
+/** The Claude usage shown on the page: today, and this calendar month. */
+data class ClaudeUsageUiState(val today: UsagePeriod, val thisMonth: UsagePeriod) {
+    companion object {
+        val EMPTY = ClaudeUsageUiState(UsagePeriod(emptyList()), UsagePeriod(emptyList()))
+    }
+}
+
+/** Turns the per-model totals from the database into lines with their estimated cost. */
+internal fun List<ModelUsageTotal>.toUsagePeriod(): UsagePeriod = UsagePeriod(
+    map { t ->
+        UsageLine(
+            model = t.model,
+            calls = t.calls,
+            inputTokens = t.inputTokens,
+            outputTokens = t.outputTokens,
+            costUsd = ClaudePricing.cost(t.model, t.inputTokens, t.outputTokens),
+        )
+    },
+)
+
 @HiltViewModel
 class ClaudeSettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
+    private val claudeUsage: ClaudeUsageDao,
 ) : ViewModel() {
+
+    /** Usage since the start of today and of this month, in the phone's time zone. Set when the page opens. */
+    val usage: StateFlow<ClaudeUsageUiState> = combine(
+        claudeUsage.totalsSince(startOfDay(LocalDate.now())),
+        claudeUsage.totalsSince(startOfDay(LocalDate.now().withDayOfMonth(1))),
+    ) { today, month -> ClaudeUsageUiState(today.toUsagePeriod(), month.toUsagePeriod()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ClaudeUsageUiState.EMPTY)
 
     private val form = MutableStateFlow(
         settings.state.value.let {
@@ -53,6 +106,11 @@ class ClaudeSettingsViewModel @Inject constructor(
     fun onResetRegexPrompt() = form.update { it.copy(regexPrompt = ClaudePrompts.REGEX) }
     fun onToggleShowKey() = form.update { it.copy(showKey = !it.showKey) }
 
+    /** Clears the counts on this phone. The Anthropic console is unaffected. */
+    fun resetUsage() {
+        viewModelScope.launch { claudeUsage.clear() }
+    }
+
     fun save() {
         val f = form.value
         settings.saveClaude(
@@ -64,5 +122,11 @@ class ClaudeSettingsViewModel @Inject constructor(
             regexPrompt = f.regexPrompt.ifBlank { ClaudePrompts.REGEX },
         )
         savedEvents.trySend(Unit)
+    }
+
+    private companion object {
+        /** Epoch millis at the start of [date] in the phone's time zone. */
+        fun startOfDay(date: LocalDate): Long =
+            date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
 }

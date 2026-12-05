@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,14 +24,18 @@ import com.example.bankingconnector.ui.components.PasswordField
 import com.example.bankingconnector.ui.components.PickerField
 import com.example.bankingconnector.ui.components.SaveAction
 import com.example.bankingconnector.ui.components.SubPageScaffold
+import java.text.NumberFormat
+import java.util.Locale
 
-/** The Anthropic key, the model, and the two instructions Claude gets with each notification. */
+/** The Anthropic key, the model, the two instructions Claude gets with each notification, and the usage on this phone. */
 @Composable
 fun ClaudeSettingsScreen(vm: ClaudeSettingsViewModel = hiltViewModel(), onBack: () -> Unit) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val usage by vm.usage.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.saved.collect { onBack() } }
     ClaudeSettingsContent(
         state = state,
+        usage = usage,
         onKeyChange = vm::onKeyChange,
         onModelChange = vm::onModelChange,
         onSystemPromptChange = vm::onSystemPromptChange,
@@ -38,6 +43,7 @@ fun ClaudeSettingsScreen(vm: ClaudeSettingsViewModel = hiltViewModel(), onBack: 
         onResetSystemPrompt = vm::onResetSystemPrompt,
         onResetRegexPrompt = vm::onResetRegexPrompt,
         onToggleShowKey = vm::onToggleShowKey,
+        onResetUsage = vm::resetUsage,
         onSave = vm::save,
         onBack = onBack,
     )
@@ -47,6 +53,7 @@ fun ClaudeSettingsScreen(vm: ClaudeSettingsViewModel = hiltViewModel(), onBack: 
 @Composable
 private fun ClaudeSettingsContent(
     state: ClaudeSettingsUiState,
+    usage: ClaudeUsageUiState,
     onKeyChange: (String) -> Unit,
     onModelChange: (String) -> Unit,
     onSystemPromptChange: (String) -> Unit,
@@ -54,6 +61,7 @@ private fun ClaudeSettingsContent(
     onResetSystemPrompt: () -> Unit,
     onResetRegexPrompt: () -> Unit,
     onToggleShowKey: () -> Unit,
+    onResetUsage: () -> Unit,
     onSave: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -93,9 +101,59 @@ private fun ClaudeSettingsContent(
                 label = stringResource(R.string.settings_claude_regex_prompt),
                 onReset = onResetRegexPrompt,
             )
+            UsageSection(usage = usage, onReset = onResetUsage)
         }
     }
 }
+
+/** What this phone has spent on Claude today and this month, by model, with the estimated cost. */
+@Composable
+private fun UsageSection(usage: ClaudeUsageUiState, onReset: () -> Unit) {
+    Text(
+        stringResource(R.string.settings_claude_usage),
+        style = MaterialTheme.typography.titleSmall,
+        modifier = Modifier.padding(top = 16.dp),
+    )
+    MutedText(stringResource(R.string.settings_claude_usage_hint))
+    UsagePeriodBlock(stringResource(R.string.settings_claude_usage_today), usage.today)
+    UsagePeriodBlock(stringResource(R.string.settings_claude_usage_month), usage.thisMonth)
+    TextButton(onClick = onReset) {
+        Text(stringResource(R.string.settings_claude_usage_reset))
+    }
+}
+
+@Composable
+private fun UsagePeriodBlock(title: String, period: UsagePeriod) {
+    Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+    if (period.lines.isEmpty()) {
+        MutedText(stringResource(R.string.settings_claude_usage_none))
+    }
+    period.lines.forEach { line ->
+        val cost = line.costUsd?.let { stringResource(R.string.settings_claude_usage_cost, usd(it)) }
+            ?: stringResource(R.string.settings_claude_usage_no_price)
+        MutedText(
+            stringResource(
+                R.string.settings_claude_usage_line,
+                line.model,
+                count(line.calls.toLong()),
+                count(line.inputTokens),
+                count(line.outputTokens),
+                cost,
+            ),
+        )
+    }
+    period.totalUsd?.let { total ->
+        MutedText(stringResource(R.string.settings_claude_usage_total, usd(total)))
+    }
+}
+
+/** A count with the phone's digit grouping, such as 12,400. */
+private fun count(n: Long): String = NumberFormat.getIntegerInstance().format(n)
+
+/** A dollar amount to two decimals, or four below a cent so a tiny cost does not read as zero. */
+private fun usd(amount: Double): String =
+    if (amount < 0.01) String.format(Locale.getDefault(), "%.4f", amount)
+    else String.format(Locale.getDefault(), "%.2f", amount)
 
 /** A multi-line instruction box with a button that puts its default text back. */
 @Composable

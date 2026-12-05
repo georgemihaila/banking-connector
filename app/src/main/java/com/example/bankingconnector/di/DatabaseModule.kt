@@ -3,10 +3,12 @@ package com.example.bankingconnector.di
 import android.content.Context
 import androidx.room.Room
 import com.example.bankingconnector.data.AppDatabase
+import com.example.bankingconnector.data.ClaudeUsageDao
 import com.example.bankingconnector.data.MIGRATION_1_2
 import com.example.bankingconnector.data.MIGRATION_2_3
 import com.example.bankingconnector.data.MIGRATION_3_4
 import com.example.bankingconnector.data.MIGRATION_4_5
+import com.example.bankingconnector.data.MIGRATION_5_6
 import com.example.bankingconnector.data.MonitoredAppDao
 import com.example.bankingconnector.data.NotificationDao
 import com.example.bankingconnector.data.OutboxDao
@@ -27,7 +29,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "connector.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
 
     @Provides
@@ -44,4 +46,7 @@ object DatabaseModule {
 
     @Provides
     fun provideOutboxDao(db: AppDatabase): OutboxDao = db.outbox()
+
+    @Provides
+    fun provideClaudeUsageDao(db: AppDatabase): ClaudeUsageDao = db.claudeUsage()
 }

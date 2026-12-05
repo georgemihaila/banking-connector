@@ -21,6 +21,7 @@ import com.example.bankingconnector.domain.Draft
 import com.example.bankingconnector.domain.RuleEngine
 import com.example.bankingconnector.net.Category
 import com.example.bankingconnector.net.Classification
+import com.example.bankingconnector.data.ClaudePurpose
 import com.example.bankingconnector.net.ClaudeClassifierFactory
 import com.example.bankingconnector.net.ClaudePrompts
 import com.example.bankingconnector.work.SendWork
@@ -145,7 +146,9 @@ class NotificationProcessor @Inject constructor(
     /** Asks Claude. Returns null after recording the failure when Claude could not answer. */
     private suspend fun askClaude(n: CapturedNotification, categories: List<Category>, hints: String): Classification? =
         try {
-            classifierFactory.create().classify(n.appLabel, n.title, n.text, categories, hints)
+            classifierFactory.create().classify(
+                n.appLabel, n.title, n.text, categories, purpose = ClaudePurpose.CLASSIFY, hints = hints,
+            )
         } catch (e: java.io.IOException) {
             throw e // network problem: let WorkManager retry
         } catch (e: Exception) {

@@ -436,6 +436,47 @@ interface OutboxDao {
     suspend fun makeAllDue()
 }
 
+/** Why Claude was called: to read a notification, or to draft a rule from one. */
+enum class ClaudePurpose { CLASSIFY, DRAFT }
+
+/**
+ * One Claude call that Claude answered, with the tokens it used. It holds no notification text, and backups do not
+ * include it: it is this phone's own count.
+ */
+@Entity(tableName = "claude_usage", indices = [Index("at")])
+data class ClaudeUsage(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val at: Long,
+    val purpose: ClaudePurpose,
+    val model: String,
+    val inputTokens: Int,
+    val outputTokens: Int,
+)
+
+/** Calls and tokens for one model over a period. */
+data class ModelUsageTotal(
+    val model: String,
+    val calls: Int,
+    val inputTokens: Long,
+    val outputTokens: Long,
+)
+
+@Dao
+interface ClaudeUsageDao {
+    @Insert
+    suspend fun insert(row: ClaudeUsage)
+
+    /** Totals per model for calls made at or after [since] (epoch millis). Re-emits when a call is added. */
+    @Query(
+        "SELECT model, COUNT(*) AS calls, SUM(inputTokens) AS inputTokens, SUM(outputTokens) AS outputTokens " +
+            "FROM claude_usage WHERE at >= :since GROUP BY model ORDER BY model"
+    )
+    fun totalsSince(since: Long): Flow<List<ModelUsageTotal>>
+
+    @Query("DELETE FROM claude_usage")
+    suspend fun clear()
+}
+
 @Database(
     entities = [
         CapturedNotification::class,
@@ -445,8 +486,9 @@ interface OutboxDao {
         RuleTarget::class,
         TransactionRecord::class,
         OutboxItem::class,
+        ClaudeUsage::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -455,6 +497,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun rules(): RuleDao
     abstract fun transactions(): TransactionDao
     abstract fun outbox(): OutboxDao
+    abstract fun claudeUsage(): ClaudeUsageDao
     abstract fun backup(): BackupDao
 }
 
@@ -531,3 +574,12 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         db.execSQL("ALTER TABLE transaction_record ADD COLUMN remoteId TEXT")
     }
 }
+
+/** Adds the count of Claude calls and the tokens each used. Existing data is kept. */
+val MIGRATION_5_6 = migration(
+    5,
+    "CREATE TABLE IF NOT EXISTS `claude_usage` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`at` INTEGER NOT NULL, `purpose` TEXT NOT NULL, `model` TEXT NOT NULL, " +
+        "`inputTokens` INTEGER NOT NULL, `outputTokens` INTEGER NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS `index_claude_usage_at` ON `claude_usage` (`at`)",
+)
