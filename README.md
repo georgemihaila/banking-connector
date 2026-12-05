@@ -61,13 +61,6 @@ The setup wizard opens on first launch and walks through steps 2 to 4 below. You
 3. Grant notification access, notification and location permissions, and exempt the app from battery optimisation when prompted.
 4. Pick the apps to watch and add rules, or let Claude draft them from the Outbox.
 
-### Actual Budget (actual-http-api)
-
-The app does not talk to Actual directly. It talks to the community [actual-http-api](https://github.com/jhonderson/actual-http-api) wrapper, which you run yourself next to your Actual server.
-
-1. Start the wrapper following its README. Set `API_KEY` to a key you choose, and run it with `NODE_ENV=production`. The wrapper checks the key only in production mode. The Docker image sets this for you; a plain Node start may not, so set it yourself.
-2. In the app, enter the wrapper address (for example `http://192.168.1.20:5007`), the same API key, and the budget **Sync ID** (in Actual: **Settings → Show advanced settings → Sync ID**). If the budget is end-to-end encrypted, also enter its encryption password.
-
 ### Google Sheets and Drive backup (Google sign-in)
 
 Google sign-in needs an Android OAuth client that belongs to your own Google Cloud project. Create it once:
@@ -83,18 +76,6 @@ Google sign-in needs an Android OAuth client that belongs to your own Google Clo
    ```
 
 4. Rebuild the app. Without this property the settings screen says sign-in is not set up, and the Drive backup buttons are off. File backups still work.
-
-### Notion database
-
-1. Create an internal integration at [notion.so/my-integrations](https://www.notion.so/my-integrations) and copy its token.
-2. Share your database with the integration (database menu → **Connections**).
-3. Add these properties to the database:
-   - a **title** property for the merchant
-   - a **number** property for the amount
-   - a **date** property
-   - a **rich text** property named **Reference**. The app writes each transaction's id there so a retry does not create a second page. Choose it as the Reference property in the app.
-   - optionally, a select, status or rich text property each for the category and the account
-4. In the app, paste the token, pick the database and map the properties.
 
 ## Download
 
