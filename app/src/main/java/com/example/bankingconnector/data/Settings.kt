@@ -124,6 +124,24 @@ class Settings(context: Context) : DestinationSettings {
             }
         }
 
+    /**
+     * Daily backups. They are kept on this phone only and are never part of a backup: the folder is a device
+     * permission, and the password is kept here so a backup can run without the app open.
+     */
+    var dailyBackupFile: Boolean by bool(KEY_DAILY_FILE, false)
+    var dailyBackupDrive: Boolean by bool(KEY_DAILY_DRIVE, false)
+    var dailyBackupIncludeHistory: Boolean by bool(KEY_DAILY_HISTORY, true)
+
+    /** The folder the daily file goes to, as a document-tree URI. Empty until one is chosen. */
+    var dailyBackupFolder: String by string(KEY_DAILY_FOLDER)
+
+    /** The password the daily backups are encrypted with. Empty when none is saved. */
+    var dailyBackupPassword: String by string(KEY_DAILY_PASSWORD)
+
+    /** When the last daily backup ran (ms), and why it failed. The error is empty when it worked. */
+    var dailyBackupLastRun: Long by long(KEY_DAILY_LAST_RUN)
+    var dailyBackupLastError: String by string(KEY_DAILY_LAST_ERROR)
+
     /** App lock settings. The PIN is kept only as a salted hash, see [com.example.bankingconnector.security.PinHasher]. */
     var appLockMode: AppLockMode by enumPref(KEY_APP_LOCK_MODE, AppLockMode.OFF)
     var appLockGrace: LockGrace by enumPref(KEY_APP_LOCK_GRACE, LockGrace.THIRTY_SECONDS)
@@ -364,5 +382,12 @@ class Settings(context: Context) : DestinationSettings {
         private const val KEY_APP_LOCK_FAILURES = "app_lock_failures"
         private const val KEY_APP_LOCK_LOCKED_UNTIL = "app_lock_locked_until"
         private const val KEY_SETUP_COMPLETED = "setup_completed"
+        private const val KEY_DAILY_FILE = "daily_backup_file"
+        private const val KEY_DAILY_DRIVE = "daily_backup_drive"
+        private const val KEY_DAILY_HISTORY = "daily_backup_history"
+        private const val KEY_DAILY_FOLDER = "daily_backup_folder"
+        private const val KEY_DAILY_PASSWORD = "daily_backup_password"
+        private const val KEY_DAILY_LAST_RUN = "daily_backup_last_run"
+        private const val KEY_DAILY_LAST_ERROR = "daily_backup_last_error"
     }
 }

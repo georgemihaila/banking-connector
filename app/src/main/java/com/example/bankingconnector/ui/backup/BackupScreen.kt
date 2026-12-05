@@ -77,6 +77,9 @@ fun BackupScreen(
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(vm::loadFile)
     }
+    val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let(vm::setDailyFolder)
+    }
     // The Google consent screen runs as its own activity; its result comes back here and retries the Drive action.
     val consentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         vm.onConsentResult(result.data)
@@ -102,6 +105,15 @@ fun BackupScreen(
         onDriveUpload = vm::uploadToDrive,
         onDriveRestore = vm::restoreFromDrive,
         onDriveAskDelete = vm::askDelete,
+        onDailyFile = vm::setDailyFile,
+        onChooseFolder = { folderLauncher.launch(null) },
+        onDailyDrive = vm::setDailyDrive,
+        onDailyHistory = vm::setDailyIncludeHistory,
+        onDailyPassword = vm::setDailyPassword,
+        onDailyPasswordConfirm = vm::setDailyPasswordConfirm,
+        onSaveDailyPassword = vm::saveDailyPassword,
+        onStartChangeDailyPassword = vm::startChangeDailyPassword,
+        onCancelChangeDailyPassword = vm::cancelChangeDailyPassword,
     )
 
     state.pendingRestore?.let { pending ->
@@ -149,6 +161,15 @@ private fun BackupContent(
     onDriveUpload: () -> Unit,
     onDriveRestore: (DriveBackup) -> Unit,
     onDriveAskDelete: (DriveBackup) -> Unit,
+    onDailyFile: (Boolean) -> Unit,
+    onChooseFolder: () -> Unit,
+    onDailyDrive: (Boolean) -> Unit,
+    onDailyHistory: (Boolean) -> Unit,
+    onDailyPassword: (String) -> Unit,
+    onDailyPasswordConfirm: (String) -> Unit,
+    onSaveDailyPassword: () -> Unit,
+    onStartChangeDailyPassword: () -> Unit,
+    onCancelChangeDailyPassword: () -> Unit,
 ) {
     val context = LocalContext.current
     val iterations = remember { String.format(Locale.US, "%,d", BackupCrypto.ITERATIONS) }
@@ -165,6 +186,97 @@ private fun BackupContent(
             if (state.busy) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
 
             if (!restoreOnly) {
+                item { SectionTitle(stringResource(R.string.backup_section_daily)) }
+                item {
+                    ToggleRow(
+                        title = stringResource(R.string.backup_daily_file),
+                        hint = stringResource(R.string.backup_daily_file_hint),
+                        checked = state.dailyFile,
+                        onCheckedChange = onDailyFile,
+                    )
+                }
+                item {
+                    OutlinedButton(onClick = onChooseFolder, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.backup_daily_folder_choose))
+                    }
+                }
+                if (state.driveConfigured) {
+                    item {
+                        ToggleRow(
+                            title = stringResource(R.string.backup_daily_drive),
+                            hint = stringResource(R.string.backup_daily_drive_hint),
+                            checked = state.dailyDrive,
+                            onCheckedChange = onDailyDrive,
+                        )
+                    }
+                }
+                item {
+                    ToggleRow(
+                        title = stringResource(R.string.backup_daily_history),
+                        hint = null,
+                        checked = state.dailyIncludeHistory,
+                        onCheckedChange = onDailyHistory,
+                    )
+                }
+                item { MutedText(stringResource(R.string.backup_daily_password_explain)) }
+                // Once a password is saved, the fields stay hidden until the user asks to replace it.
+                if (state.dailyPasswordSaved && !state.dailyPasswordEditing) {
+                    item {
+                        OutlinedButton(
+                            onClick = onStartChangeDailyPassword,
+                            enabled = !state.busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.backup_daily_password_change))
+                        }
+                    }
+                } else {
+                    item {
+                        PasswordField(
+                            value = state.dailyPassword,
+                            onValueChange = onDailyPassword,
+                            label = stringResource(R.string.backup_password),
+                            visible = state.passwordVisible,
+                            onToggleVisible = onToggleVisible,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    item {
+                        PasswordField(
+                            value = state.dailyPasswordConfirm,
+                            onValueChange = onDailyPasswordConfirm,
+                            label = stringResource(R.string.backup_password_confirm),
+                            visible = state.passwordVisible,
+                            onToggleVisible = onToggleVisible,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    item {
+                        Button(onClick = onSaveDailyPassword, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.backup_daily_password_save))
+                        }
+                    }
+                    if (state.dailyPasswordSaved) {
+                        item {
+                            TextButton(onClick = onCancelChangeDailyPassword, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.action_cancel))
+                            }
+                        }
+                    }
+                }
+                item {
+                    MutedText(
+                        if (state.dailyLastRun == 0L) {
+                            stringResource(R.string.backup_daily_last_none)
+                        } else {
+                            stringResource(R.string.backup_daily_last, formatTime(context, state.dailyLastRun))
+                        },
+                    )
+                }
+                if (state.dailyLastError.isNotEmpty()) {
+                    item { ResultText(stringResource(R.string.backup_daily_last_failed, state.dailyLastError), ok = false) }
+                }
+
                 item { SectionTitle(stringResource(R.string.backup_section_backup)) }
                 item {
                     ToggleRow(

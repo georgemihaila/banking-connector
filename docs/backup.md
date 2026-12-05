@@ -7,6 +7,28 @@ transactions, the send queue and captured notifications.
 Backups are made from **Settings > Backup & restore**. A backup goes to a file the user chooses, or to the app's
 folder in Google Drive.
 
+## Daily backup
+
+The backup screen can make a backup once a day, to a folder on the phone, to Google Drive, or to both. It runs
+at about 3 a.m. through WorkManager.
+
+- **Folder.** Choose a folder with the system picker. Each day a new encrypted file is written there, named
+  `banking-connector-backup-auto-YYYYMMDD-HHmm.json`. The app never deletes files from the folder.
+- **Drive.** Each day a copy is uploaded to the app's Drive folder, and the newest 7 daily copies are kept. Only
+  names with the `auto-` part are deleted, so backups made by hand are never touched.
+- **Password.** Daily backups need their own password, at least 8 characters, saved with **Save daily password**. It
+  is kept in the app's encrypted preferences, so the job can run without the app open. This is a deliberate trade-off:
+  anyone who can use the unlocked phone can read it. Changing it does not re-encrypt earlier files, so keep the old
+  password for them.
+- **History.** Daily backups include history by default. The switch is separate from the manual one.
+- **Drive access.** Turning Drive on asks Google for access while the app is open. The daily job uses that access
+  without a screen. If Google later asks again, the job stops and shows a notification asking the user to open the app.
+- **Failures.** A failure is shown as a notification and in the screen under "Last daily backup". Network problems
+  retry up to three times.
+
+Daily settings are kept on the phone only. They are not part of a backup, so restoring a backup on another phone does
+not turn daily backups on or change the saved password.
+
 ## What is in a backup
 
 | Part | Contents |
@@ -184,6 +206,7 @@ private, and prefer encryption for anything that leaves the phone.
 | `backup/BackupCodec.kt` | Writes and reads plain or encrypted files; checks the version |
 | `backup/BackupDao.kt` | Reads and replaces the backed-up tables |
 | `backup/BackupManager.kt` | Export and restore orchestration |
+| `backup/DailyBackup.kt` | Daily job: schedule, folder and Drive copies, keep-newest-7 rule |
 | `backup/DriveBackupApi.kt`, `backup/DriveAuth.kt` | Drive REST calls and Google sign-in |
 | `backup/AppRestart.kt` | Restarts the app after a restore |
 | `ui/backup/BackupScreen.kt`, `BackupViewModel.kt` | The screen and its state |

@@ -7,8 +7,10 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.bankingconnector.R
+import com.example.bankingconnector.data.Settings
 import com.example.bankingconnector.backup.BackupException
 import com.example.bankingconnector.backup.BackupFormat
+import com.example.bankingconnector.backup.DailyBackups
 import com.example.bankingconnector.backup.BackupManager
 import com.example.bankingconnector.backup.DriveAuth
 import com.example.bankingconnector.backup.DriveBackup
@@ -57,6 +59,20 @@ data class BackupUiState(
     /** Set after a restore. The screen then asks the user to continue, which calls its onRestored. */
     val restored: Boolean = false,
     val deleteCandidate: DriveBackup? = null,
+    /** Daily backup: the file and Drive switches, the folder, and whether history is included. */
+    val dailyFile: Boolean = false,
+    val dailyDrive: Boolean = false,
+    val dailyFolderChosen: Boolean = false,
+    val dailyIncludeHistory: Boolean = true,
+    /** True once a daily password is saved. The password itself is never shown again. */
+    val dailyPasswordSaved: Boolean = false,
+    val dailyPassword: String = "",
+    val dailyPasswordConfirm: String = "",
+    /** True while a saved daily password is being replaced. The fields show only then, or before one is saved. */
+    val dailyPasswordEditing: Boolean = false,
+    /** When the last daily backup ran (ms), 0 when none has run yet, and its error (empty when it worked). */
+    val dailyLastRun: Long = 0L,
+    val dailyLastError: String = "",
 )
 
 /**
@@ -70,13 +86,92 @@ class BackupViewModel @Inject constructor(
     private val backups: BackupManager,
     private val drive: DriveBackupApi,
     private val driveAuth: DriveAuth,
+    private val settings: Settings,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(BackupUiState(driveConfigured = driveAuth.configured))
+    private val _state = MutableStateFlow(
+        BackupUiState(
+            driveConfigured = driveAuth.configured,
+            dailyFile = settings.dailyBackupFile,
+            dailyDrive = settings.dailyBackupDrive,
+            dailyFolderChosen = settings.dailyBackupFolder.isNotBlank(),
+            dailyIncludeHistory = settings.dailyBackupIncludeHistory,
+            dailyPasswordSaved = settings.dailyBackupPassword.isNotEmpty(),
+            dailyLastRun = settings.dailyBackupLastRun,
+            dailyLastError = settings.dailyBackupLastError,
+        ),
+    )
     val state: StateFlow<BackupUiState> = _state.asStateFlow()
 
     /** The Drive action waiting for the consent screen. */
     private var pendingDriveAction: (suspend (String) -> Unit)? = null
+
+    fun setDailyFile(on: Boolean) {
+        if (on && settings.dailyBackupFolder.isBlank()) return showError(context.getString(R.string.backup_daily_error_no_folder))
+        if (on && !dailyPasswordReady()) return showError(context.getString(R.string.backup_daily_error_no_password))
+        settings.dailyBackupFile = on
+        _state.update { it.copy(dailyFile = on) }
+        DailyBackups.apply(context, settings)
+    }
+
+    /**
+     * Turns the Drive copy on or off. Turning it on asks Google for access now, while the user is here, so the
+     * daily job can upload later without a screen.
+     */
+    fun setDailyDrive(on: Boolean) {
+        if (on && !driveAuth.configured) return showError(context.getString(R.string.sheets_not_configured))
+        if (on && !dailyPasswordReady()) return showError(context.getString(R.string.backup_daily_error_no_password))
+        settings.dailyBackupDrive = on
+        _state.update { it.copy(dailyDrive = on) }
+        DailyBackups.apply(context, settings)
+        if (on) withDrive { } // Only asks for access; the action itself has nothing to do.
+    }
+
+    fun setDailyIncludeHistory(value: Boolean) {
+        settings.dailyBackupIncludeHistory = value
+        _state.update { it.copy(dailyIncludeHistory = value) }
+    }
+
+    /** Keeps the folder the user picked, with permission to write to it after a restart. */
+    fun setDailyFolder(uri: Uri) = background {
+        context.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+        )
+        settings.dailyBackupFolder = uri.toString()
+        _state.update { it.copy(dailyFolderChosen = true) }
+        showMessage(context.getString(R.string.backup_daily_folder_saved))
+    }
+
+    fun setDailyPassword(value: String) = _state.update { it.copy(dailyPassword = value) }
+    fun setDailyPasswordConfirm(value: String) = _state.update { it.copy(dailyPasswordConfirm = value) }
+
+    /** Saves the password the daily backups are encrypted with, after checking it twice. */
+    fun saveDailyPassword() {
+        val s = state.value
+        val problem = when {
+            s.dailyPassword.length < BackupFormat.MIN_PASSWORD -> R.string.backup_error_password_short
+            s.dailyPassword != s.dailyPasswordConfirm -> R.string.backup_error_password_mismatch
+            else -> null
+        }
+        if (problem != null) return showError(context.getString(problem))
+        settings.dailyBackupPassword = s.dailyPassword
+        _state.update {
+            it.copy(dailyPassword = "", dailyPasswordConfirm = "", dailyPasswordSaved = true, dailyPasswordEditing = false)
+        }
+        DailyBackups.apply(context, settings)
+        showMessage(context.getString(R.string.backup_daily_password_saved))
+    }
+
+    /** Opens the password fields to replace the saved daily password. */
+    fun startChangeDailyPassword() = _state.update { it.copy(dailyPasswordEditing = true) }
+
+    /** Closes the fields without changing the saved password. */
+    fun cancelChangeDailyPassword() = _state.update {
+        it.copy(dailyPasswordEditing = false, dailyPassword = "", dailyPasswordConfirm = "")
+    }
+
+    private fun dailyPasswordReady(): Boolean = settings.dailyBackupPassword.length >= BackupFormat.MIN_PASSWORD
 
     fun setIncludeHistory(value: Boolean) = _state.update { it.copy(includeHistory = value) }
     fun setEncrypt(value: Boolean) = _state.update { it.copy(encrypt = value) }
@@ -256,6 +351,6 @@ class BackupViewModel @Inject constructor(
 
     companion object {
         /** The shortest password accepted for an encrypted backup. */
-        const val MIN_PASSWORD = 8
+        const val MIN_PASSWORD = BackupFormat.MIN_PASSWORD
     }
 }

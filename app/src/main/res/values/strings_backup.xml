@@ -55,4 +55,30 @@
     <string name="backup_error_generic">The backup failed: %1$s</string>
     <string name="backup_drive_sign_in_again">Google Drive needs you to approve access. Try again.</string>
     <string name="backup_drive_cancelled">Google sign-in was cancelled.</string>
+
+    <string name="backup_section_daily">Daily backup</string>
+    <string name="backup_daily_file">Save a file every day</string>
+    <string name="backup_daily_file_hint">Writes a new encrypted file to the folder you choose, at about 3 a.m. The app never deletes files from the folder.</string>
+    <string name="backup_daily_folder_choose">Choose folder</string>
+    <string name="backup_daily_folder_saved">Folder saved for daily backups.</string>
+    <string name="backup_daily_drive">Upload to Google Drive every day</string>
+    <string name="backup_daily_drive_hint">Keeps the newest 7 daily copies in the app\'s Drive folder. Older daily copies are deleted. Backups you made by hand are never touched.</string>
+    <string name="backup_daily_history">Include history in daily backups</string>
+    <string name="backup_daily_password_explain">Daily backups are encrypted with their own password. It is kept on this phone so the backups can run without the app open. Anyone who can use the unlocked phone can read it.</string>
+    <string name="backup_daily_password_save">Save daily password</string>
+    <string name="backup_daily_password_change">Change daily password</string>
+    <string name="backup_daily_password_saved">Daily backup password saved.</string>
+    <string name="backup_daily_last_none">No daily backup has run yet.</string>
+    <string name="backup_daily_last">Last daily backup: %1$s</string>
+    <string name="backup_daily_last_failed">The last daily backup failed: %1$s</string>
+    <string name="backup_daily_error_no_folder">Choose a folder before turning on the daily file.</string>
+    <string name="backup_daily_error_no_password">Save a daily backup password before turning daily backups on.</string>
+    <string name="backup_daily_error_retry">No connection yet. The daily backup will try again.</string>
+    <string name="backup_daily_error_io">The daily backup could not reach the network or the folder.</string>
+    <string name="backup_daily_error_generic">The daily backup failed: %1$s</string>
+    <string name="backup_daily_error_folder_access">The folder can no longer be written to. Choose it again.</string>
+    <string name="backup_daily_error_file_write">The daily file could not be written.</string>
+    <string name="backup_daily_error_drive_not_configured">Google sign-in is not set up in this build.</string>
+    <string name="backup_daily_error_consent">Google Drive needs you to allow access again. Open Backup and restore and turn the Drive daily backup off and on.</string>
+    <string name="backup_daily_notify_title">Daily backup failed</string>
 </resources>
