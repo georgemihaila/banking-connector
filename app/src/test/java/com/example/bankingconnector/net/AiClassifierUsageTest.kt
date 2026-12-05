@@ -13,7 +13,7 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 
-class ClaudeClassifierUsageTest {
+class AiClassifierUsageTest {
 
     private lateinit var server: MockWebServer
     private val recorded = mutableListOf<ClaudeUsage>()
@@ -29,12 +29,15 @@ class ClaudeClassifierUsageTest {
         server.shutdown()
     }
 
-    private fun classifier() = ClaudeClassifier(
-        http = OkHttpClient(),
-        apiKey = "test-key",
+    private fun classifier() = AiClassifier(
+        chat = AnthropicChat(
+            http = OkHttpClient(),
+            apiKey = "test-key",
+            model = "claude-sonnet-5-5",
+            endpoint = server.url("/v1/messages").toString(),
+        ),
         model = "claude-sonnet-5-5",
         systemPrompt = "system",
-        endpoint = server.url("/v1/messages").toString(),
         recordUsage = { recorded += it },
     )
 
@@ -87,5 +90,29 @@ class ClaudeClassifierUsageTest {
             // The call did not succeed, so there is nothing to count.
         }
         assertTrue(recorded.isEmpty())
+    }
+
+    @Test
+    fun openAiCompatibleCallsAreRecordedWithTheirTokenCounts() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"choices":[{"message":{"role":"assistant","content":"{\"isTransaction\":false}"}}],""" +
+                    """"usage":{"prompt_tokens":210,"completion_tokens":44}}""",
+            ),
+        )
+        val classifier = AiClassifier(
+            chat = OpenAiCompatibleChat(OkHttpClient(), server.url("/v1").toString(), "openai-key", "gpt-test"),
+            model = "gpt-test",
+            systemPrompt = "system",
+            recordUsage = { recorded += it },
+        )
+
+        val result = classifier.classify("App", "Title", "Text", emptyList(), purpose = ClaudePurpose.CLASSIFY)
+
+        assertEquals(false, result.isTransaction)
+        val row = recorded.single()
+        assertEquals("gpt-test", row.model)
+        assertEquals(210, row.inputTokens)
+        assertEquals(44, row.outputTokens)
     }
 }

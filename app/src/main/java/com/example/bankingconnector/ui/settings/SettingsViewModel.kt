@@ -11,6 +11,7 @@ import com.example.bankingconnector.data.repository.DeviceStatus
 import com.example.bankingconnector.data.repository.ServerStatus
 import com.example.bankingconnector.data.repository.SettingsRepository
 import com.example.bankingconnector.data.repository.SettingsSnapshot
+import com.example.bankingconnector.net.AiProvider
 import com.example.bankingconnector.destination.DestinationText
 import com.example.bankingconnector.destination.DestinationType
 import com.example.bankingconnector.net.Account
@@ -34,8 +35,9 @@ data class SettingsUiState(
     val showDefaultAccount: Boolean,
     val accounts: List<Account>,
     val defaultAccountId: String?,
-    val hasClaude: Boolean,
-    val claudeModel: String,
+    val hasAi: Boolean,
+    /** The provider's label and model, for the AI row, such as "OpenAI · gpt-5". */
+    val aiSummary: String,
     val reviewMode: ReviewMode,
     val currency: String,
     val dedupMinutes: Int,
@@ -55,8 +57,8 @@ private fun uiStateOf(s: SettingsSnapshot, d: DeviceState, name: String, status:
     showDefaultAccount = s.activeRequiresAccount || s.accounts.isNotEmpty(),
     accounts = s.accounts,
     defaultAccountId = s.defaultAccountId,
-    hasClaude = s.hasClaude,
-    claudeModel = s.claudeModel,
+    hasAi = s.hasAi,
+    aiSummary = aiSummaryOf(s),
     reviewMode = s.reviewMode,
     currency = s.defaultCurrency,
     dedupMinutes = s.dedupMinutes,
@@ -111,4 +113,11 @@ class SettingsViewModel @Inject constructor(
     fun setDedupMinutes(minutes: Int) = settings.setDedupMinutes(minutes)
     fun setWallpaperColors(enabled: Boolean) = settings.setWallpaperColors(enabled)
     fun setThemeMode(mode: ThemeMode) = settings.setThemeMode(mode)
+}
+
+/** The AI row's value: the chosen service and the model it uses. */
+private fun aiSummaryOf(s: SettingsSnapshot): String = when (AiProvider.fromStored(s.aiProvider)) {
+    AiProvider.CLAUDE -> "Claude · ${s.claudeModel}"
+    AiProvider.OPENAI -> "OpenAI · ${s.openAiModel}"
+    AiProvider.CUSTOM -> "Custom · ${s.customModel}"
 }

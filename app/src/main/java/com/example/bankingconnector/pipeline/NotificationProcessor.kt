@@ -22,7 +22,7 @@ import com.example.bankingconnector.domain.RuleEngine
 import com.example.bankingconnector.net.Category
 import com.example.bankingconnector.net.Classification
 import com.example.bankingconnector.data.ClaudePurpose
-import com.example.bankingconnector.net.ClaudeClassifierFactory
+import com.example.bankingconnector.net.AiClassifierFactory
 import com.example.bankingconnector.net.ClaudePrompts
 import com.example.bankingconnector.work.SendWork
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -41,7 +41,7 @@ class NotificationProcessor @Inject constructor(
     private val settings: Settings,
     private val destinations: DestinationSettings,
     private val text: DestinationText,
-    private val classifierFactory: ClaudeClassifierFactory,
+    private val classifierFactory: AiClassifierFactory,
     @param:ApplicationContext private val context: Context,
 ) : NotificationHandler {
 
@@ -73,7 +73,7 @@ class NotificationProcessor @Inject constructor(
         }
 
         // No rule matched: ask Claude.
-        if (!settings.hasClaude) {
+        if (!settings.hasAi) {
             setResult(n, NotifStatus.UNCLASSIFIED, "No rule matches and no Claude key is set", null, null)
             return
         }

@@ -76,7 +76,7 @@ import com.example.bankingconnector.ui.navigation.HomeRoute
 import com.example.bankingconnector.ui.navigation.OutboxRoute
 import com.example.bankingconnector.ui.navigation.RuleEditorRoute
 import com.example.bankingconnector.ui.navigation.RulesRoute
-import com.example.bankingconnector.ui.navigation.SettingsClaudeRoute
+import com.example.bankingconnector.ui.navigation.SettingsAiRoute
 import com.example.bankingconnector.ui.navigation.SettingsRoute
 import com.example.bankingconnector.ui.navigation.SetupRestoreRoute
 import com.example.bankingconnector.ui.navigation.SetupRoute
@@ -85,7 +85,7 @@ import com.example.bankingconnector.ui.setup.SetupViewModel
 import com.example.bankingconnector.ui.setup.SetupWizardScreen
 import com.example.bankingconnector.ui.rules.RuleEditorScreen
 import com.example.bankingconnector.ui.rules.RulesScreen
-import com.example.bankingconnector.ui.settings.ClaudeSettingsScreen
+import com.example.bankingconnector.ui.settings.AiSettingsScreen
 import com.example.bankingconnector.ui.settings.SettingsScreen
 import com.example.bankingconnector.ui.settings.SimulateScreen
 import com.example.bankingconnector.ui.theme.BankingConnectorTheme
@@ -275,7 +275,7 @@ private fun BankingConnectorNavigation(
                 ) {
                     SettingsScreen(
                         onOpenDestinations = { nav.navigate(DestinationsRoute) },
-                        onOpenClaude = { nav.navigate(SettingsClaudeRoute) },
+                        onOpenAi = { nav.navigate(SettingsAiRoute) },
                         onOpenSimulate = { nav.navigate(SimulateRoute) },
                         onOpenBackup = { nav.navigate(BackupRoute) },
                         onOpenAppLock = { nav.navigate(AppLockSettingsRoute) },
@@ -313,7 +313,7 @@ private fun BankingConnectorNavigation(
                         },
                     )
                 }
-                composable<SettingsClaudeRoute> { ClaudeSettingsScreen(onBack = { nav.popBackStack() }) }
+                composable<SettingsAiRoute> { AiSettingsScreen(onBack = { nav.popBackStack() }) }
                 composable<AppLockSettingsRoute> { AppLockSettingsScreen(onBack = { nav.popBackStack() }) }
                 composable<SimulateRoute> { SimulateScreen(onBack = { nav.popBackStack() }) }
                 composable<SetupRoute> { entry ->

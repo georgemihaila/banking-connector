@@ -8,7 +8,7 @@ import com.example.bankingconnector.data.Settings
 import com.example.bankingconnector.data.TxType
 import com.example.bankingconnector.domain.RuleEngine
 import com.example.bankingconnector.data.ClaudePurpose
-import com.example.bankingconnector.net.ClaudeClassifierFactory
+import com.example.bankingconnector.net.AiClassifierFactory
 import com.example.bankingconnector.net.ClaudePrompts
 import java.math.BigDecimal
 import javax.inject.Inject
@@ -47,7 +47,7 @@ class RuleDrafter @Inject constructor(
     private val db: AppDatabase,
     private val settings: Settings,
     private val destinations: DestinationSettings,
-    private val classifierFactory: ClaudeClassifierFactory,
+    private val classifierFactory: AiClassifierFactory,
 ) {
 
     suspend fun suggest(request: RuleRequest): RulePreview {
@@ -55,7 +55,7 @@ class RuleDrafter @Inject constructor(
         fun failed(message: String) =
             RulePreview(packageName, null, TxType.IGNORE, categoryId, accountId, "", false, message)
 
-        if (!settings.hasClaude) return failed("Add an Anthropic key in Settings first.")
+        if (!settings.hasAi) return failed("Set up the AI service in Settings first.")
         val categories = destinations.catalog(destinations.activeDestination).categories
         // With a category chosen, the regex must name the merchant, so Claude is told to do that for this rule.
         val hints = listOf(instructions, if (categoryId != null) ClaudePrompts.MERCHANT_IN_REGEX else "")

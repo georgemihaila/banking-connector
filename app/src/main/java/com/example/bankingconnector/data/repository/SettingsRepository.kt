@@ -29,6 +29,13 @@ data class SettingsSnapshot(
     val claudeModel: String,
     val claudeSystemPrompt: String,
     val claudeRegexPrompt: String,
+    /** The AI service that answers unmatched notifications, by [com.example.bankingconnector.net.AiProvider] name. */
+    val aiProvider: String,
+    val openAiKey: String,
+    val openAiModel: String,
+    val customUrl: String,
+    val customKey: String,
+    val customModel: String,
     val defaultCurrency: String,
     val activeDestination: DestinationType,
     /** The destinations that have every required field saved. */
@@ -46,7 +53,12 @@ data class SettingsSnapshot(
 ) {
     val accounts: List<Account> get() = activeCatalog.accounts
     val categories: List<Category> get() = activeCatalog.categories
-    val hasClaude: Boolean get() = claudeKey.isNotBlank()
+    val hasAi: Boolean
+        get() = when (com.example.bankingconnector.net.AiProvider.fromStored(aiProvider)) {
+            com.example.bankingconnector.net.AiProvider.CLAUDE -> claudeKey.isNotBlank()
+            com.example.bankingconnector.net.AiProvider.OPENAI -> openAiKey.isNotBlank() && openAiModel.isNotBlank()
+            com.example.bankingconnector.net.AiProvider.CUSTOM -> customUrl.isNotBlank() && customModel.isNotBlank()
+        }
     val activeConfigured: Boolean get() = activeDestination in configured
 }
 
@@ -80,9 +92,27 @@ class SettingsRepository @Inject constructor(
     /** The accounts and categories a destination offered when it was last connected. Read off the main thread. */
     suspend fun catalogFor(type: DestinationType): Catalog = withContext(Dispatchers.IO) { settings.catalog(type) }
 
-    fun saveClaude(key: String, model: String, systemPrompt: String, regexPrompt: String) {
-        settings.claudeKey = key
-        settings.claudeModel = model
+    /** Saves the AI page: the chosen provider, each provider's key, model and address, and the two instructions. */
+    fun saveAi(
+        provider: String,
+        claudeKey: String,
+        claudeModel: String,
+        openAiKey: String,
+        openAiModel: String,
+        customUrl: String,
+        customKey: String,
+        customModel: String,
+        systemPrompt: String,
+        regexPrompt: String,
+    ) {
+        settings.aiProvider = provider
+        settings.claudeKey = claudeKey
+        settings.claudeModel = claudeModel
+        settings.openAiKey = openAiKey
+        settings.openAiModel = openAiModel
+        settings.customUrl = customUrl
+        settings.customKey = customKey
+        settings.customModel = customModel
         settings.claudeSystemPrompt = systemPrompt
         settings.claudeRegexPrompt = regexPrompt
     }
@@ -118,6 +148,12 @@ class SettingsRepository @Inject constructor(
             claudeModel = settings.claudeModel,
             claudeSystemPrompt = settings.claudeSystemPrompt,
             claudeRegexPrompt = settings.claudeRegexPrompt,
+            aiProvider = settings.aiProvider,
+            openAiKey = settings.openAiKey,
+            openAiModel = settings.openAiModel,
+            customUrl = settings.customUrl,
+            customKey = settings.customKey,
+            customModel = settings.customModel,
             defaultCurrency = settings.defaultCurrency,
             activeDestination = active,
             configured = DestinationType.entries.filter { registry.isConfigured(it) }.toSet(),

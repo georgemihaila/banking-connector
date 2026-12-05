@@ -76,6 +76,13 @@ data class SettingsDto(
     val claudeModel: String? = null,
     val claudeSystemPrompt: String? = null,
     val claudeRegexPrompt: String? = null,
+    /** An AiProvider name. Null in backups made before the provider choice. */
+    val aiProvider: String? = null,
+    val openAiKey: String? = null,
+    val openAiModel: String? = null,
+    val customUrl: String? = null,
+    val customKey: String? = null,
+    val customModel: String? = null,
     val defaultCurrency: String? = null,
     /** A ReviewMode name. */
     val reviewMode: String? = null,

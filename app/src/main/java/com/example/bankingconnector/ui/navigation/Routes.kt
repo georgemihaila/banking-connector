@@ -27,7 +27,7 @@ import kotlinx.serialization.Serializable
  */
 @Serializable data class DestinationSettingsRoute(val type: String, val fromSetup: Boolean = false)
 
-@Serializable data object SettingsClaudeRoute
+@Serializable data object SettingsAiRoute
 
 /** The app lock: mode, PIN and grace period. */
 @Serializable data object AppLockSettingsRoute

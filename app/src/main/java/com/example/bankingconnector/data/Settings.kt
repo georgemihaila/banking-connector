@@ -15,6 +15,7 @@ import com.example.bankingconnector.destination.DestinationSettings
 import com.example.bankingconnector.destination.DestinationType
 import com.example.bankingconnector.destination.LegacyMigration
 import com.example.bankingconnector.destination.newInstallId
+import com.example.bankingconnector.net.AiProvider
 import com.example.bankingconnector.net.ClaudePrompts
 import com.example.bankingconnector.security.AppLockMode
 import com.example.bankingconnector.security.LockGrace
@@ -81,6 +82,19 @@ class Settings(context: Context) : DestinationSettings {
 
     /** The instructions for writing the regex. Defaults to [ClaudePrompts.REGEX]. */
     var claudeRegexPrompt: String by string(KEY_CLAUDE_REGEX, ClaudePrompts.REGEX)
+
+    /** Which AI service answers unmatched notifications: [AiProvider] by name. Claude until changed. */
+    var aiProvider: String by string(KEY_AI_PROVIDER, AiProvider.CLAUDE.name) { it.trim() }
+
+    /** OpenAI's key and model name, used when [aiProvider] is OPENAI. */
+    var openAiKey: String by string(KEY_OPENAI_KEY) { it.trim() }
+    var openAiModel: String by string(KEY_OPENAI_MODEL) { it.trim() }
+
+    /** A server that speaks OpenAI's chat API: its address up to the version, its optional key and its model name. */
+    var customUrl: String by string(KEY_CUSTOM_URL) { it.trim() }
+    var customKey: String by string(KEY_CUSTOM_KEY) { it.trim() }
+    var customModel: String by string(KEY_CUSTOM_MODEL) { it.trim() }
+
     var defaultCurrency: String by string(KEY_CURRENCY, "RON") { it.trim().uppercase() }
     var reviewMode: ReviewMode by enumPref(KEY_REVIEW, ReviewMode.AUTO_TRUSTED)
     var dedupMinutes: Int by int(KEY_DEDUP, 5)
@@ -121,7 +135,16 @@ class Settings(context: Context) : DestinationSettings {
     /** Time (ms) until which PIN entry is refused after too many wrong PINs. 0 when there is no lockout. */
     var appLockLockedUntil: Long by long(KEY_APP_LOCK_LOCKED_UNTIL)
 
-    val hasClaude: Boolean get() = claudeKey.isNotBlank()
+    /**
+     * Whether the chosen AI service has what it needs: its key (Claude and OpenAI), or its address and model name
+     * (custom). A custom server may need no key.
+     */
+    val hasAi: Boolean
+        get() = when (AiProvider.fromStored(aiProvider)) {
+            AiProvider.CLAUDE -> claudeKey.isNotBlank()
+            AiProvider.OPENAI -> openAiKey.isNotBlank() && openAiModel.isNotBlank()
+            AiProvider.CUSTOM -> customUrl.isNotBlank() && customModel.isNotBlank()
+        }
 
     /** Made on first use and saved, so every later send from this install uses the same id. */
     @Synchronized
@@ -189,6 +212,12 @@ class Settings(context: Context) : DestinationSettings {
         claudeModel = prefs.getString(KEY_CLAUDE_MODEL, null),
         claudeSystemPrompt = prefs.getString(KEY_CLAUDE_SYSTEM, null),
         claudeRegexPrompt = prefs.getString(KEY_CLAUDE_REGEX, null),
+        aiProvider = prefs.getString(KEY_AI_PROVIDER, null),
+        openAiKey = prefs.getString(KEY_OPENAI_KEY, null),
+        openAiModel = prefs.getString(KEY_OPENAI_MODEL, null),
+        customUrl = prefs.getString(KEY_CUSTOM_URL, null),
+        customKey = prefs.getString(KEY_CUSTOM_KEY, null),
+        customModel = prefs.getString(KEY_CUSTOM_MODEL, null),
         defaultCurrency = prefs.getString(KEY_CURRENCY, null),
         reviewMode = prefs.getString(KEY_REVIEW, null),
         dedupMinutes = if (prefs.contains(KEY_DEDUP)) prefs.getInt(KEY_DEDUP, 0) else null,
@@ -245,6 +274,12 @@ class Settings(context: Context) : DestinationSettings {
             put(KEY_CLAUDE_MODEL, backup.claudeModel)
             put(KEY_CLAUDE_SYSTEM, backup.claudeSystemPrompt)
             put(KEY_CLAUDE_REGEX, backup.claudeRegexPrompt)
+            put(KEY_AI_PROVIDER, backup.aiProvider)
+            put(KEY_OPENAI_KEY, backup.openAiKey)
+            put(KEY_OPENAI_MODEL, backup.openAiModel)
+            put(KEY_CUSTOM_URL, backup.customUrl)
+            put(KEY_CUSTOM_KEY, backup.customKey)
+            put(KEY_CUSTOM_MODEL, backup.customModel)
             put(KEY_CURRENCY, backup.defaultCurrency)
             put(KEY_REVIEW, backup.reviewMode)
             if (backup.dedupMinutes == null) remove(KEY_DEDUP) else putInt(KEY_DEDUP, backup.dedupMinutes)
@@ -309,6 +344,12 @@ class Settings(context: Context) : DestinationSettings {
         private const val KEY_CLAUDE_MODEL = "claude_model"
         private const val KEY_CLAUDE_SYSTEM = "claude_system_prompt"
         private const val KEY_CLAUDE_REGEX = "claude_regex_prompt"
+        private const val KEY_AI_PROVIDER = "ai_provider"
+        private const val KEY_OPENAI_KEY = "openai_key"
+        private const val KEY_OPENAI_MODEL = "openai_model"
+        private const val KEY_CUSTOM_URL = "custom_url"
+        private const val KEY_CUSTOM_KEY = "custom_key"
+        private const val KEY_CUSTOM_MODEL = "custom_model"
         private const val KEY_CURRENCY = "currency"
         private const val KEY_REVIEW = "review_mode"
         private const val KEY_DEDUP = "dedup_minutes"
