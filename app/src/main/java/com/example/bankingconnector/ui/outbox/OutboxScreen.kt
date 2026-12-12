@@ -439,7 +439,7 @@ fun OutboxContent(
                     if (!state.loaded) skeletonRows()
                     emptyStateItem(show = state.loaded && sent.isEmpty(), icon = Icons.Filled.History, title = R.string.outbox_sent_empty_title, body = R.string.outbox_sent_empty_body)
                     groupByDay(sent) { it.sentAt ?: it.occurredAt }.forEach { (day, group) ->
-                        stickyHeader(key = "sent-$day") { DayHeader(day) }
+                        stickyHeader(key = "sent-$day") { DayHeader(day, total = sentTotalLabel(group)) }
                         groupedItems(group, key = { it.id }) { tx, position ->
                             val chosen = selection
                             val pick: @Composable () -> Unit = {

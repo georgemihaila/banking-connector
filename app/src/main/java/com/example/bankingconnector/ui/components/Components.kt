@@ -239,18 +239,21 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Sticky day header for lists: "Today", "Yesterday", or the date. */
+/**
+ * Sticky day header for lists: "Today", "Yesterday", or the date. [total], when given, is shown in parentheses after
+ * the day, such as "Today (RON 12.50)".
+ */
 @Composable
-fun DayHeader(startOfDayMillis: Long, modifier: Modifier = Modifier) {
+fun DayHeader(startOfDayMillis: Long, modifier: Modifier = Modifier, total: String? = null) {
     val today = startOfDay(System.currentTimeMillis())
     val days = Math.round((today - startOfDayMillis) / DAY_MS.toDouble())
-    val label = when (days) {
+    val day = when (days) {
         0L -> stringResource(R.string.day_today)
         1L -> stringResource(R.string.day_yesterday)
         else -> DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(startOfDayMillis))
     }
     Text(
-        text = label,
+        text = if (total == null) day else "$day ($total)",
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
