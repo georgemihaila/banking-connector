@@ -16,6 +16,13 @@ class OutboxFocusTest {
     }
 
     @Test
+    fun reviewItemCountsRowsListedAboveItsTransactions() {
+        // Two notifications that need attention come first in To review, so the first transaction is on row 2.
+        assertEquals(OutboxFocus(tab = 0, row = 2), outboxFocusFor(10L, review, queue, sentDays, reviewFirstRow = 2))
+        assertEquals(OutboxFocus(tab = 0, row = 3), outboxFocusFor(11L, review, queue, sentDays, reviewFirstRow = 2))
+    }
+
+    @Test
     fun queueItemFocusesQueueTabAfterHintRow() {
         assertEquals(OutboxFocus(tab = 1, row = 3), outboxFocusFor(22L, review, queue, sentDays))
     }

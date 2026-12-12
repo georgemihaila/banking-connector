@@ -16,6 +16,7 @@ import com.example.bankingconnector.data.TxState
 import com.example.bankingconnector.data.saveRule
 import com.example.bankingconnector.destination.DestinationSettings
 import com.example.bankingconnector.pipeline.NotificationHandler
+import com.example.bankingconnector.pipeline.Outcomes
 import com.example.bankingconnector.work.SendScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -53,6 +54,9 @@ class TransactionRepository @Inject constructor(
     val sentCount: Flow<Int> = transactions.sentCount()
     val outboxItems: Flow<List<OutboxItem>> = outbox.all()
     val queueCount: Flow<Int> = outbox.count()
+
+    /** Notifications that failed and produced no transaction: the ones the Outbox shows so they can be retried. */
+    val needingAttention: Flow<List<CapturedNotification>> = notifications.unlinked(NotifStatus.UNCLASSIFIED)
 
     /** The newest [limit] captured notifications, most recent first. */
     fun recentNotifications(limit: Int): Flow<List<CapturedNotification>> = notifications.recent(limit)
@@ -108,6 +112,17 @@ class TransactionRepository @Inject constructor(
     /** A captured notification by id, from the stored history. Read off the main thread. */
     suspend fun notification(notificationId: Long): CapturedNotification? =
         withContext(Dispatchers.IO) { notifications.get(notificationId) }
+
+    /**
+     * Runs a notification that needs attention through the processor again, as when it was captured, and returns it
+     * as it is stored afterwards. A notification that already produced a transaction is returned unchanged.
+     * Throws [java.io.IOException] when Claude cannot be reached, so the caller can say so.
+     */
+    suspend fun retryNotification(notificationId: Long): CapturedNotification? = withContext(Dispatchers.IO) {
+        val current = notifications.get(notificationId) ?: return@withContext null
+        if (Outcomes.canRetry(current)) processor.process(notificationId)
+        notifications.get(notificationId)
+    }
 
     /** Makes every failed send due at once and asks for the queue to run. */
     suspend fun retryQueue() {

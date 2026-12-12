@@ -68,6 +68,8 @@
     <string name="not_set">Not set</string>
     <string name="notif_category">Category: %1$s</string>
     <string name="notif_no_title">(no title)</string>
+    <string name="notif_retry">Retry adding entry</string>
+    <string name="notif_retry_offline">Could not reach Claude. Try again when you are online.</string>
     <string name="notif_queued_for">Queued for %1$s</string>
     <string name="notif_waiting_for_review">Waiting for your review</string>
     <string name="notif_sent_change_in_app">Sent. Change it in your budget app.</string>

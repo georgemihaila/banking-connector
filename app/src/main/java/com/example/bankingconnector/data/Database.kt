@@ -222,6 +222,10 @@ interface NotificationDao {
     @Query("SELECT * FROM captured_notification ORDER BY postedAt DESC LIMIT :limit")
     fun recent(limit: Int): Flow<List<CapturedNotification>>
 
+    /** Notifications with [status] that produced no transaction, most recent first. */
+    @Query("SELECT * FROM captured_notification WHERE status = :status AND transactionId IS NULL ORDER BY postedAt DESC")
+    fun unlinked(status: NotifStatus): Flow<List<CapturedNotification>>
+
     /** How many notifications are newer than [id], so a page that reaches it can be loaded. */
     @Query("SELECT COUNT(*) FROM captured_notification WHERE postedAt > (SELECT postedAt FROM captured_notification WHERE id = :id)")
     suspend fun newerThan(id: Long): Int

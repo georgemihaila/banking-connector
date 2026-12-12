@@ -1,6 +1,7 @@
 package com.example.bankingconnector.ui.home
 
 import com.example.bankingconnector.ui.components.CardListItem
+import com.example.bankingconnector.pipeline.Outcomes
 import com.example.bankingconnector.ui.components.relativeTimeOrNever
 import android.Manifest
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -95,7 +96,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.example.bankingconnector.ui.components.pageLoadingItem
 import com.example.bankingconnector.ui.components.notifStatusLabel
 import com.example.bankingconnector.ui.components.notifStatusTone
-import com.example.bankingconnector.ui.components.RecordSheet
+import com.example.bankingconnector.ui.components.NotificationSheet
 import com.example.bankingconnector.ui.components.relativeTime
 import com.example.bankingconnector.ui.components.rememberResumeKey
 import com.example.bankingconnector.ui.components.shortDateTime
@@ -149,6 +150,7 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenOutbox: () -> Unit, fo
         onRequestLocation = { permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION) },
         onOpenAppSettings = { context.startActivity(appDetailsIntent(context)) },
         onDeleteNotifications = vm::deleteNotifications,
+        onRetryNotification = vm::onRetryNotification,
         canDeleteRemotely = vm::canDeleteRemotely,
         onLoadMore = vm::loadMoreNotifications,
         onRevealNotification = vm::revealNotification,
@@ -173,6 +175,8 @@ fun HomeContent(
     onDeleteNotifications: (Set<Long>, Boolean, (DeleteOutcome) -> Unit) -> Unit = { _, _, _ -> },
     /** Whether a transaction can also be deleted from the destination it went to. */
     canDeleteRemotely: (TransactionRecord) -> Boolean = { false },
+    /** Runs a notification that needs attention again. The callback gets it as stored now, or null when Claude is unreachable. */
+    onRetryNotification: (Long, (CapturedNotification?) -> Unit) -> Unit = { _, _ -> },
     /** Loads the next page of notifications. Gets how many are shown now, so a page is added only once. */
     onLoadMore: (Int) -> Unit = {},
     /** Loads far enough back to include the notification with this id, when a message opens one that is not shown yet. */
@@ -181,6 +185,8 @@ fun HomeContent(
     val categories = state.categories
     val txById = state.transactionsById
     var selected by remember { mutableStateOf<CapturedNotification?>(null) }
+    // The notification whose retry is running. Null while no retry is running.
+    var retryingId by remember { mutableStateOf<Long?>(null) }
     // Long press starts a selection, as on the Rules page. Null while nothing is selected.
     var selection by remember { mutableStateOf<Set<Long>?>(null) }
     // The notifications the delete question is about. Null while no question is open.
@@ -271,6 +277,21 @@ fun HomeContent(
                 selected = null
                 changing = tx
             },
+            onRetry = if (Outcomes.canRetry(n)) {
+                {
+                    retryingId = n.id
+                    onRetryNotification(n.id) { fresh ->
+                        retryingId = null
+                        if (fresh == null) {
+                            scope.launch { snackbar.showSnackbar(context.getString(R.string.notif_retry_offline)) }
+                        } else if (selected?.id == fresh.id) {
+                            // The sheet stays open on the stored result: a transaction, or the new failure.
+                            selected = fresh
+                        }
+                    }
+                }
+            } else null,
+            retrying = retryingId == n.id,
             onDismiss = { selected = null },
         )
     }
@@ -585,55 +606,3 @@ private fun NotificationRow(
     )
 }
 
-@Composable
-private fun NotificationSheet(
-    n: CapturedNotification,
-    tx: TransactionRecord?,
-    categoryName: String?,
-    onChangeCategory: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val created = tx != null && n.status == NotifStatus.TRANSACTION
-    RecordSheet(
-        sourceLabel = n.appLabel,
-        statusLabel = notifStatusLabel(n.status),
-        statusTone = notifStatusTone(n.status),
-        onDismiss = onDismiss,
-    ) {
-        Text(n.title.ifBlank { stringResource(R.string.notif_no_title) }, style = MaterialTheme.typography.titleLarge)
-        Text(n.text, style = MaterialTheme.typography.bodyLarge)
-        n.note?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(
-            shortDateTime(n.postedAt),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        if (tx != null && created) {
-            HorizontalDivider()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AmountText(
-                    tx = tx,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                StatusPill(label = txStateLabel(tx.state))
-            }
-            Text(
-                stringResource(R.string.notif_category, categoryName ?: stringResource(R.string.none)),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (tx.state == TxState.SENT) {
-                Text(
-                    stringResource(R.string.notif_sent_change_in_app),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                Button(onClick = onChangeCategory) { Text(stringResource(R.string.action_change_category)) }
-            }
-        }
-    }
-}

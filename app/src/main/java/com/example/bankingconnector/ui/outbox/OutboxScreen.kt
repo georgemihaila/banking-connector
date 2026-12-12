@@ -1,6 +1,11 @@
 package com.example.bankingconnector.ui.outbox
 
 import com.example.bankingconnector.ui.components.emptyStateItem
+import com.example.bankingconnector.ui.components.NotificationSheet
+import com.example.bankingconnector.ui.components.notifStatusLabel
+import com.example.bankingconnector.ui.components.notifStatusTone
+import com.example.bankingconnector.ui.components.relativeTime
+import com.example.bankingconnector.data.CapturedNotification
 import com.example.bankingconnector.ui.components.merchantLabel
 import com.example.bankingconnector.ui.components.categoryLabel
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -116,6 +121,7 @@ fun OutboxScreen(vm: OutboxViewModel = hiltViewModel(), focusTransactionId: Long
         canDeleteRemotely = vm::canDeleteRemotely,
         onLoadMoreSent = vm::loadMoreSent,
         onRevealSent = vm::revealSent,
+        onRetryNotification = vm::onRetryNotification,
     )
 }
 
@@ -142,6 +148,8 @@ fun OutboxContent(
     onLoadMoreSent: (Int) -> Unit = {},
     /** Loads far enough back to include the sent transaction with this id, when a message opens one not shown yet. */
     onRevealSent: (Long) -> Unit = {},
+    /** Runs a notification that needs attention again. The callback gets it as stored now, or null when Claude is unreachable. */
+    onRetryNotification: (Long, (CapturedNotification?) -> Unit) -> Unit = { _, _ -> },
 ) {
     val queue = state.queuedCount
     val outbox = state.outbox
@@ -159,6 +167,10 @@ fun OutboxContent(
     var selection by remember { mutableStateOf<Set<Long>?>(null) }
     // The transactions the delete question is about. Null while no question is open.
     var deleting by remember { mutableStateOf<List<TransactionRecord>?>(null) }
+    // The notification that needs attention whose sheet is open, by id, and the one whose retry is running.
+    var openedAttentionId by remember { mutableStateOf<Long?>(null) }
+    var retryingId by remember { mutableStateOf<Long?>(null) }
+    val retryOfflineMessage = stringResource(R.string.notif_retry_offline)
     val context = LocalContext.current
     BackHandler(enabled = selection != null) { selection = null }
     LaunchedEffect(tab) { selection = null }
@@ -192,6 +204,8 @@ fun OutboxContent(
             reviewIds = visiblePending.map { it.id },
             queueIds = outbox.map { it.transactionId },
             sentDays = sentDays,
+            // The notifications that need attention are listed above the transactions in To review.
+            reviewFirstRow = state.attention.size,
         )
         // Not in the loaded lists: a sent transaction older than the loaded page. Loading on brings it in.
         if (target == null) {
@@ -227,7 +241,7 @@ fun OutboxContent(
 
     // Each tab's count is a badge beside its name, shown only when there is something in it.
     val tabs = listOf(
-        stringResource(R.string.outbox_tab_review) to visiblePending.size,
+        stringResource(R.string.outbox_tab_review) to visiblePending.size + state.attention.size,
         stringResource(R.string.outbox_tab_queue) to queue,
         stringResource(R.string.outbox_tab_sent) to state.sentTotal,
     )
@@ -263,6 +277,27 @@ fun OutboxContent(
                 loadDetails = loadDetails,
                 onDismiss = { openedId = null },
                 onDelete = { deleting = listOf(opened); openedId = null },
+            )
+        }
+    }
+
+    // Closes by itself when the notification leaves the list: a retry that made a transaction moves it to To review.
+    openedAttentionId?.let { id ->
+        state.attention.firstOrNull { it.id == id }?.let { n ->
+            NotificationSheet(
+                n = n,
+                tx = null,
+                categoryName = null,
+                onChangeCategory = {},
+                onRetry = {
+                    retryingId = n.id
+                    onRetryNotification(n.id) { fresh ->
+                        retryingId = null
+                        if (fresh == null) scope.launch { snackbar.showSnackbar(retryOfflineMessage) }
+                    }
+                },
+                retrying = retryingId == n.id,
+                onDismiss = { openedAttentionId = null },
             )
         }
     }
@@ -313,7 +348,19 @@ fun OutboxContent(
                     contentPadding = listPadding,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    emptyStateItem(show = visiblePending.isEmpty(), icon = Icons.Filled.DoneAll, title = R.string.outbox_empty_title, body = R.string.outbox_empty_body)
+                    emptyStateItem(
+                        show = visiblePending.isEmpty() && state.attention.isEmpty(),
+                        icon = Icons.Filled.DoneAll,
+                        title = R.string.outbox_empty_title,
+                        body = R.string.outbox_empty_body,
+                    )
+                    items(state.attention, key = { "attention-${it.id}" }) { n ->
+                        AttentionCard(
+                            n = n,
+                            onClick = { openedAttentionId = n.id },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
                     items(visiblePending, key = { it.id }) { tx ->
                         SwipeableTransactionCard(
                             tx = tx,
@@ -441,6 +488,27 @@ fun OutboxContent(
             }
         }
     }
+}
+
+/**
+ * A notification that failed and produced no transaction, listed in To review. Its note says why; tapping it opens
+ * the notification sheet, where it can be retried.
+ */
+@Composable
+private fun AttentionCard(n: CapturedNotification, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    CardListItem(
+        modifier = modifier,
+        onClick = onClick,
+        leading = { AppIcon(n.packageName, size = 36.dp) },
+        overline = {
+            Text("${n.appLabel}  ·  ${relativeTime(n.postedAt, System.currentTimeMillis())}", style = MaterialTheme.typography.labelSmall)
+        },
+        headline = {
+            Text(n.title.ifBlank { stringResource(R.string.notif_no_title) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        supporting = { Text(n.note ?: n.text, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        trailing = { StatusPill(label = notifStatusLabel(n.status), tone = notifStatusTone(n.status)) },
+    )
 }
 
 /** A tab's name, with its count as a badge when it is not zero. */

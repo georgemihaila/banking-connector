@@ -63,6 +63,13 @@ object Outcomes {
     fun failed(text: String): Outcome = Outcome(OutcomeKind.FAILED, "Could not record", text)
 
     /**
+     * Whether a notification can be run through the processor again: only one that needs attention and produced no
+     * transaction, so a retry cannot record the same payment twice.
+     */
+    fun canRetry(notification: CapturedNotification): Boolean =
+        notification.status == NotifStatus.UNCLASSIFIED && notification.transactionId == null
+
+    /**
      * The transaction is saved but could not be sent yet. [title] names the destination and is built from the
      * string resources by the caller. The transaction is retried in the background.
      */

@@ -1,6 +1,7 @@
 package com.example.bankingconnector.ui.outbox
 
 import androidx.lifecycle.ViewModel
+import java.io.IOException
 import androidx.lifecycle.viewModelScope
 import com.example.bankingconnector.data.OutboxItem
 import com.example.bankingconnector.data.ParseRule
@@ -41,6 +42,8 @@ data class OutboxUiState(
     val pending: List<TransactionRecord> = emptyList(),
     /** The app that produced each pending transaction, for its icon. */
     val appPackageByTx: Map<Long, String> = emptyMap(),
+    /** Notifications that failed and produced no transaction. They are listed above [pending] so they can be retried. */
+    val attention: List<CapturedNotification> = emptyList(),
     val outbox: List<OutboxItem> = emptyList(),
     val queuedCount: Int = 0,
     /** The sent transactions loaded so far, most recent first. The list grows a page at a time. */
@@ -90,6 +93,7 @@ class OutboxViewModel @Inject constructor(
         val rules: List<ParseRule>,
         val categories: List<Category>,
         val hidden: Set<Long>,
+        val attention: List<CapturedNotification>,
     )
 
     private val ledger = combine(
@@ -106,7 +110,8 @@ class OutboxViewModel @Inject constructor(
         ruleRepo.all,
         settings.state,
         decisions.hiddenIds,
-    ) { recent, rules, s, hidden -> Lookups(recent, rules, s.categories, hidden) }
+        transactions.needingAttention,
+    ) { recent, rules, s, hidden, attention -> Lookups(recent, rules, s.categories, hidden, attention) }
 
     /** The transactions that the Queue and the record sheets read, found by id rather than read as a whole table. */
     private val linked: Flow<Map<Long, TransactionRecord>> = combine(sentPage, transactions.outboxItems) { page, queued ->
@@ -120,6 +125,7 @@ class OutboxViewModel @Inject constructor(
         OutboxUiState(
             loaded = true,
             pending = visible,
+            attention = k.attention,
             // The app icon comes from the notification that made the transaction, or from its rule.
             appPackageByTx = visible.mapNotNull { tx ->
                 val pkg = k.recent.firstOrNull { it.transactionId == tx.id }?.packageName
@@ -151,6 +157,19 @@ class OutboxViewModel @Inject constructor(
     /** Changes a pending transaction's category, and the category of the rule that made it, if it has one. */
     fun onSetCategory(tx: TransactionRecord, categoryId: String?) = viewModelScope.launch {
         transactions.setCategory(tx, categoryId, alsoRule = true)
+    }
+
+    /**
+     * Runs a notification that needs attention through the processor again. [onDone] gets the notification as it is
+     * stored now, or null when Claude could not be reached.
+     */
+    fun onRetryNotification(id: Long, onDone: (CapturedNotification?) -> Unit) = viewModelScope.launch {
+        val fresh = try {
+            transactions.retryNotification(id)
+        } catch (e: IOException) {
+            null
+        }
+        onDone(fresh)
     }
 
     fun onApprove(tx: TransactionRecord) = viewModelScope.launch { transactions.approve(tx) }

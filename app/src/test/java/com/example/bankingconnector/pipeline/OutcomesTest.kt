@@ -6,6 +6,7 @@ import com.example.bankingconnector.data.TransactionRecord
 import com.example.bankingconnector.data.TxState
 import com.example.bankingconnector.data.TxType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -120,6 +121,15 @@ class OutcomesTest {
     fun transactionMissingFromTheDatabaseIsAFailure() {
         val outcome = Outcomes.forNotification(notification(NotifStatus.TRANSACTION, transactionId = 7), null)
         assertEquals(OutcomeKind.FAILED, outcome.kind)
+    }
+
+    @Test
+    fun onlyAFailedNotificationWithoutTransactionCanBeRetried() {
+        assertTrue(Outcomes.canRetry(notification(NotifStatus.UNCLASSIFIED, note = "Claude error")))
+        assertFalse(Outcomes.canRetry(notification(NotifStatus.UNCLASSIFIED, transactionId = 7)))
+        assertFalse(Outcomes.canRetry(notification(NotifStatus.TRANSACTION, transactionId = 7)))
+        assertFalse(Outcomes.canRetry(notification(NotifStatus.IGNORED)))
+        assertFalse(Outcomes.canRetry(notification(NotifStatus.NEW)))
     }
 
     @Test

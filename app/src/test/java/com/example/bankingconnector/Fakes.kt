@@ -194,6 +194,7 @@ class UnusedNotificationDao : NotificationDao {
     override suspend fun insert(n: CapturedNotification): Long = error("not used")
     override suspend fun get(id: Long): CapturedNotification? = null
     override fun recent(limit: Int): Flow<List<CapturedNotification>> = emptyFlow()
+    override fun unlinked(status: NotifStatus): Flow<List<CapturedNotification>> = emptyFlow()
     override suspend fun newerThan(id: Long): Int = 0
     override suspend fun setResult(id: Long, status: NotifStatus, note: String?, ruleId: Long?, txId: Long?) = error("not used")
     override suspend fun setLocation(id: Long, latitude: Double, longitude: Double) = error("not used")

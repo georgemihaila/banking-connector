@@ -1,6 +1,7 @@
 package com.example.bankingconnector.ui.home
 
 import android.content.Intent
+import java.io.IOException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.bankingconnector.data.CapturedNotification
@@ -131,6 +132,19 @@ class HomeViewModel @Inject constructor(
     }
 
     fun canDeleteRemotely(tx: TransactionRecord): Boolean = transactions.canDeleteRemotely(tx)
+
+    /**
+     * Runs a notification that needs attention through the processor again. [onDone] gets the notification as it is
+     * stored now, or null when Claude could not be reached.
+     */
+    fun onRetryNotification(id: Long, onDone: (CapturedNotification?) -> Unit) = viewModelScope.launch {
+        val fresh = try {
+            transactions.retryNotification(id)
+        } catch (e: IOException) {
+            null
+        }
+        onDone(fresh)
+    }
 
     /** Deletes the chosen notifications and their transactions, from the destination too when [remote]. */
     fun deleteNotifications(ids: Set<Long>, remote: Boolean, onResult: (DeleteOutcome) -> Unit) {
