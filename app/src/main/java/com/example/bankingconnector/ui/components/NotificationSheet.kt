@@ -7,6 +7,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,6 +23,8 @@ import com.example.bankingconnector.data.TxState
 /**
  * The detail sheet for one captured notification, from Home or the Outbox. [tx] is the transaction it produced, if any.
  * [onRetry] runs the notification through the processor again; null when it cannot be retried.
+ * [onIgnore] marks it ignored, which removes its "Needs attention" status; null when it cannot be ignored.
+ * [onApproveIgnore] and [onRejectIgnore] decide the ignore rule Claude proposed for it; null when there is none to decide.
  */
 @Composable
 fun NotificationSheet(
@@ -30,6 +33,9 @@ fun NotificationSheet(
     categoryName: String?,
     onChangeCategory: () -> Unit,
     onRetry: (() -> Unit)?,
+    onIgnore: (() -> Unit)? = null,
+    onApproveIgnore: (() -> Unit)? = null,
+    onRejectIgnore: (() -> Unit)? = null,
     retrying: Boolean,
     onDismiss: () -> Unit,
 ) {
@@ -54,7 +60,17 @@ fun NotificationSheet(
         if (onRetry != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = onRetry, enabled = !retrying) { Text(stringResource(R.string.notif_retry)) }
+                if (onIgnore != null) {
+                    OutlinedButton(onClick = onIgnore, enabled = !retrying) { Text(stringResource(R.string.notif_ignore)) }
+                }
                 if (retrying) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            }
+        }
+
+        if (onApproveIgnore != null && onRejectIgnore != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = onApproveIgnore) { Text(stringResource(R.string.notif_approve_ignore)) }
+                OutlinedButton(onClick = onRejectIgnore) { Text(stringResource(R.string.notif_reject_ignore)) }
             }
         }
 

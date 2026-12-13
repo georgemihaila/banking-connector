@@ -13,6 +13,7 @@ import com.example.bankingconnector.data.RuleDao
 import com.example.bankingconnector.data.TransactionDao
 import com.example.bankingconnector.data.TransactionRecord
 import com.example.bankingconnector.data.TxState
+import com.example.bankingconnector.data.deleteRules
 import com.example.bankingconnector.data.saveRule
 import com.example.bankingconnector.destination.DestinationSettings
 import com.example.bankingconnector.pipeline.NotificationHandler
@@ -122,6 +123,34 @@ class TransactionRepository @Inject constructor(
         val current = notifications.get(notificationId) ?: return@withContext null
         if (Outcomes.canRetry(current)) processor.process(notificationId)
         notifications.get(notificationId)
+    }
+
+    /**
+     * Marks a notification that needs attention as ignored, so it leaves the Outbox. It is never recorded as a
+     * transaction. Returns it as it is stored afterwards.
+     */
+    suspend fun ignoreNotification(notificationId: Long): CapturedNotification? = withContext(Dispatchers.IO) {
+        val current = notifications.get(notificationId) ?: return@withContext null
+        if (Outcomes.canRetry(current)) {
+            notifications.setResult(notificationId, NotifStatus.IGNORED, "Ignored by you", current.ruleId, null)
+        }
+        notifications.get(notificationId)
+    }
+
+    /** Approves the ignore rule Claude proposed for [notificationId]: it applies from now on, and the notification is ignored. */
+    suspend fun approveIgnoreRule(notificationId: Long) = withContext(Dispatchers.IO) {
+        val n = notifications.get(notificationId) ?: return@withContext
+        val ruleId = n.ruleId ?: return@withContext
+        rules.setTrusted(ruleId, true)
+        notifications.setResult(notificationId, NotifStatus.IGNORED, "Ignored by an ignore rule you approved", ruleId, null)
+    }
+
+    /** Rejects the ignore rule Claude proposed for [notificationId]: the rule is deleted and the notification needs attention. */
+    suspend fun rejectIgnoreRule(notificationId: Long) = withContext(Dispatchers.IO) {
+        val n = notifications.get(notificationId) ?: return@withContext
+        val ruleId = n.ruleId ?: return@withContext
+        rules.deleteRules(listOf(ruleId))
+        notifications.setResult(notificationId, NotifStatus.UNCLASSIFIED, "Ignore rule rejected. Retry or ignore this entry.", null, null)
     }
 
     /** Makes every failed send due at once and asks for the queue to run. */

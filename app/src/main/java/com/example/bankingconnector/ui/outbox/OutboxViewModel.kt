@@ -7,6 +7,7 @@ import com.example.bankingconnector.data.OutboxItem
 import com.example.bankingconnector.data.ParseRule
 import com.example.bankingconnector.data.CapturedNotification
 import com.example.bankingconnector.data.TransactionRecord
+import com.example.bankingconnector.data.TxType
 import com.example.bankingconnector.data.repository.DecisionQueue
 import com.example.bankingconnector.data.repository.Page
 import com.example.bankingconnector.data.repository.PAGE_SIZE
@@ -55,6 +56,8 @@ data class OutboxUiState(
     /** The transactions the Queue and the record sheets need: queued ones, sent ones loaded, and their transfer legs. */
     val transactionsById: Map<Long, TransactionRecord> = emptyMap(),
     val categories: List<Category> = emptyList(),
+    /** Ignore rules Claude proposed that wait for your approval, by rule id. */
+    val awaitingIgnoreRuleIds: Set<Long> = emptySet(),
 )
 
 /** Facts for a transaction's record sheet that are read when the sheet opens, not kept in [OutboxUiState]. */
@@ -139,6 +142,7 @@ class OutboxViewModel @Inject constructor(
             sentTotal = l.sentTotal,
             transactionsById = txById,
             categories = k.categories,
+            awaitingIgnoreRuleIds = k.rules.filter { it.type == TxType.IGNORE && !it.trusted }.map { it.id }.toSet(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OutboxUiState())
 
@@ -171,6 +175,17 @@ class OutboxViewModel @Inject constructor(
         }
         onDone(fresh)
     }
+
+    /** Marks a notification that needs attention as ignored. [onDone] gets it as it is stored now. */
+    fun onIgnoreNotification(id: Long, onDone: (CapturedNotification?) -> Unit) = viewModelScope.launch {
+        onDone(transactions.ignoreNotification(id))
+    }
+
+    /** Approves the ignore rule Claude proposed for a notification, so it is ignored from now on. */
+    fun onApproveIgnoreRule(id: Long) = viewModelScope.launch { transactions.approveIgnoreRule(id) }
+
+    /** Rejects the ignore rule Claude proposed for a notification, which deletes the rule. */
+    fun onRejectIgnoreRule(id: Long) = viewModelScope.launch { transactions.rejectIgnoreRule(id) }
 
     fun onApprove(tx: TransactionRecord) = viewModelScope.launch { transactions.approve(tx) }
     fun onReject(tx: TransactionRecord) = viewModelScope.launch { transactions.reject(tx) }

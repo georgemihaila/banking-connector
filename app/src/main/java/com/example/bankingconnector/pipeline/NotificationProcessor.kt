@@ -57,6 +57,8 @@ class NotificationProcessor @Inject constructor(
 
         val fullText = RuleEngine.notificationText(n.title, n.text)
         for (rule in db.rules().enabledFor(n.packageName, target)) {
+            // An ignore rule Claude proposed only applies once you approve it in the Outbox.
+            if (rule.type == TxType.IGNORE && !rule.trusted) continue
             val groups = RuleEngine.match(rule.pattern, fullText) ?: continue
             db.rules().hit(rule.id)
             if (rule.type == TxType.IGNORE) {
@@ -98,15 +100,23 @@ class NotificationProcessor @Inject constructor(
         val categoryId = result.categoryId?.takeIf { id -> categories.any { it.id == id } }
 
         if (!result.isTransaction) {
-            // Remember the pattern so similar notifications are ignored without calling Claude again.
-            // The new rule already counts this notification as its first match; nothing else bumps it for it.
+            // Claude proposes a pattern so similar notifications are ignored without calling Claude again. The rule
+            // waits untrusted: it applies only once you approve it in the Outbox.
             val ruleId = result.regex?.takeIf { problem == null }?.let {
                 db.rules().insertRule(
-                    ParseRule.fromNotification(n.packageName, it, TxType.IGNORE, categoryId = null, trusted = true),
+                    ParseRule.fromNotification(n.packageName, it, TxType.IGNORE, categoryId = null, trusted = false),
                     target,
                 )
             }
-            setResult(n, NotifStatus.IGNORED, "Claude: not a transaction. ${result.reason.orEmpty()}", ruleId, null)
+            if (ruleId != null) {
+                setResult(
+                    n, NotifStatus.UNCLASSIFIED,
+                    "Claude suggests ignoring this: ${result.reason.orEmpty()} Approve the ignore rule in the Outbox.",
+                    ruleId, null,
+                )
+            } else {
+                setResult(n, NotifStatus.IGNORED, "Claude: not a transaction. ${result.reason.orEmpty()}", null, null)
+            }
             return
         }
 
@@ -149,15 +159,23 @@ class NotificationProcessor @Inject constructor(
     /** Asks Claude. Returns null after recording the failure when Claude could not answer. */
     private suspend fun askClaude(n: CapturedNotification, categories: List<Category>, hints: String): Classification? =
         try {
-            classifierFactory.create().classify(
-                n.appLabel, n.title, n.text, categories, purpose = ClaudePurpose.CLASSIFY, hints = hints,
-            )
+            try {
+                classify(n, categories, hints)
+            } catch (e: NoSuchElementException) {
+                // Claude's reply had no text to read. Ask once more, saying the answer must be plain text.
+                classify(n, categories, hints + " Answer with the JSON object as plain text in your reply.")
+            }
         } catch (e: java.io.IOException) {
             throw e // network problem: let WorkManager retry
         } catch (e: Exception) {
             setResult(n, NotifStatus.UNCLASSIFIED, "Claude error: ${e.message?.take(160)}", null, null)
             null
         }
+
+    private suspend fun classify(n: CapturedNotification, categories: List<Category>, hints: String): Classification =
+        classifierFactory.create().classify(
+            n.appLabel, n.title, n.text, categories, purpose = ClaudePurpose.CLASSIFY, hints = hints,
+        )
 
     /** Why Claude's answer cannot become a local rule, or null when its regex works on this notification. */
     private fun regexProblem(result: Classification, fullText: String): String? {

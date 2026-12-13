@@ -146,6 +146,11 @@ class HomeViewModel @Inject constructor(
         onDone(fresh)
     }
 
+    /** Marks a notification that needs attention as ignored. [onDone] gets it as it is stored now. */
+    fun onIgnoreNotification(id: Long, onDone: (CapturedNotification?) -> Unit) = viewModelScope.launch {
+        onDone(transactions.ignoreNotification(id))
+    }
+
     /** Deletes the chosen notifications and their transactions, from the destination too when [remote]. */
     fun deleteNotifications(ids: Set<Long>, remote: Boolean, onResult: (DeleteOutcome) -> Unit) {
         viewModelScope.launch { onResult(transactions.deleteNotifications(ids, remote)) }

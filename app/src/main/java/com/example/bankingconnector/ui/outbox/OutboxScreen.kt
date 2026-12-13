@@ -122,6 +122,9 @@ fun OutboxScreen(vm: OutboxViewModel = hiltViewModel(), focusTransactionId: Long
         onLoadMoreSent = vm::loadMoreSent,
         onRevealSent = vm::revealSent,
         onRetryNotification = vm::onRetryNotification,
+        onIgnoreNotification = vm::onIgnoreNotification,
+        onApproveIgnoreRule = vm::onApproveIgnoreRule,
+        onRejectIgnoreRule = vm::onRejectIgnoreRule,
     )
 }
 
@@ -150,6 +153,9 @@ fun OutboxContent(
     onRevealSent: (Long) -> Unit = {},
     /** Runs a notification that needs attention again. The callback gets it as stored now, or null when Claude is unreachable. */
     onRetryNotification: (Long, (CapturedNotification?) -> Unit) -> Unit = { _, _ -> },
+    onIgnoreNotification: (Long, (CapturedNotification?) -> Unit) -> Unit = { _, _ -> },
+    onApproveIgnoreRule: (Long) -> Unit = {},
+    onRejectIgnoreRule: (Long) -> Unit = {},
 ) {
     val queue = state.queuedCount
     val outbox = state.outbox
@@ -296,6 +302,9 @@ fun OutboxContent(
                         if (fresh == null) scope.launch { snackbar.showSnackbar(retryOfflineMessage) }
                     }
                 },
+                onIgnore = { onIgnoreNotification(n.id) { } },
+                onApproveIgnore = if (n.ruleId?.let { id -> id in state.awaitingIgnoreRuleIds } == true) ({ onApproveIgnoreRule(n.id) }) else null,
+                onRejectIgnore = if (n.ruleId?.let { id -> id in state.awaitingIgnoreRuleIds } == true) ({ onRejectIgnoreRule(n.id) }) else null,
                 retrying = retryingId == n.id,
                 onDismiss = { openedAttentionId = null },
             )

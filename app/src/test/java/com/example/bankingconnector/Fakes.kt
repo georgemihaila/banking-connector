@@ -149,6 +149,10 @@ class FakeRuleDao : RuleDao {
         records[id]?.let { records[id] = it.copy(enabled = enabled) }
     }
 
+    override suspend fun setTrusted(id: Long, trusted: Boolean) {
+        records[id]?.let { records[id] = it.copy(trusted = trusted) }
+    }
+
     override suspend fun hit(id: Long) {}
 
     override suspend fun setEnabledIn(ids: List<Long>, enabled: Boolean) {

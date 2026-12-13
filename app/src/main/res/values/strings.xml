@@ -69,6 +69,9 @@
     <string name="notif_category">Category: %1$s</string>
     <string name="notif_no_title">(no title)</string>
     <string name="notif_retry">Retry adding entry</string>
+    <string name="notif_ignore">Ignore entry</string>
+    <string name="notif_approve_ignore">Approve ignore rule</string>
+    <string name="notif_reject_ignore">Reject rule</string>
     <string name="notif_retry_offline">Could not reach Claude. Try again when you are online.</string>
     <string name="notif_queued_for">Queued for %1$s</string>
     <string name="notif_waiting_for_review">Waiting for your review</string>

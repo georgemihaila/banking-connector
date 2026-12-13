@@ -278,6 +278,9 @@ interface RuleDao {
     @Query("UPDATE parse_rule SET enabled = :enabled WHERE id = :id")
     suspend fun setEnabled(id: Long, enabled: Boolean)
 
+    @Query("UPDATE parse_rule SET trusted = :trusted WHERE id = :id")
+    suspend fun setTrusted(id: Long, trusted: Boolean)
+
     @Query("UPDATE parse_rule SET hitCount = hitCount + 1 WHERE id = :id")
     suspend fun hit(id: Long)
 

@@ -151,6 +151,7 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel(), onOpenOutbox: () -> Unit, fo
         onOpenAppSettings = { context.startActivity(appDetailsIntent(context)) },
         onDeleteNotifications = vm::deleteNotifications,
         onRetryNotification = vm::onRetryNotification,
+        onIgnoreNotification = vm::onIgnoreNotification,
         canDeleteRemotely = vm::canDeleteRemotely,
         onLoadMore = vm::loadMoreNotifications,
         onRevealNotification = vm::revealNotification,
@@ -177,6 +178,7 @@ fun HomeContent(
     canDeleteRemotely: (TransactionRecord) -> Boolean = { false },
     /** Runs a notification that needs attention again. The callback gets it as stored now, or null when Claude is unreachable. */
     onRetryNotification: (Long, (CapturedNotification?) -> Unit) -> Unit = { _, _ -> },
+    onIgnoreNotification: (Long, (CapturedNotification?) -> Unit) -> Unit = { _, _ -> },
     /** Loads the next page of notifications. Gets how many are shown now, so a page is added only once. */
     onLoadMore: (Int) -> Unit = {},
     /** Loads far enough back to include the notification with this id, when a message opens one that is not shown yet. */
@@ -288,6 +290,13 @@ fun HomeContent(
                             // The sheet stays open on the stored result: a transaction, or the new failure.
                             selected = fresh
                         }
+                    }
+                }
+            } else null,
+            onIgnore = if (Outcomes.canRetry(n)) {
+                {
+                    onIgnoreNotification(n.id) { fresh ->
+                        if (selected?.id == fresh?.id) selected = fresh
                     }
                 }
             } else null,
