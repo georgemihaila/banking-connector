@@ -37,7 +37,11 @@ data class AiReply(val text: String, val inputTokens: Int?, val outputTokens: In
 
 /** One request to a chat model: a system message and a user message in, the reply out. */
 interface AiChat {
-    suspend fun complete(system: String, user: String, maxTokens: Int): AiReply
+    /**
+     * One request. [cachedContext] is text that stays the same from call to call, such as the category list. It is
+     * sent after [system] and cached with it, so only [user] is new on each call.
+     */
+    suspend fun complete(system: String, user: String, maxTokens: Int, cachedContext: String = ""): AiReply
 }
 
 /** Anthropic's Messages API. */
@@ -47,17 +51,22 @@ class AnthropicChat(
     private val model: String,
     private val endpoint: String = "https://api.anthropic.com/v1/messages",
 ) : AiChat {
-    override suspend fun complete(system: String, user: String, maxTokens: Int): AiReply = withContext(Dispatchers.IO) {
+    override suspend fun complete(system: String, user: String, maxTokens: Int, cachedContext: String): AiReply =
+        withContext(Dispatchers.IO) {
+        val parts = listOfNotNull(system, cachedContext.takeIf { it.isNotBlank() })
         val body = buildJsonObject {
             put("model", model)
             put("max_tokens", maxTokens)
-            // The system prompt is the same on every call, so it is cached. Anthropic caches only prefixes above its
-            // minimum length; a shorter prompt is processed normally, with no error.
+            // The system prompt and the cached context are the same on every call. The breakpoint on the last block
+            // caches everything before it. Anthropic caches only prefixes above its minimum length; a shorter prefix is
+            // processed normally, with no error.
             put("system", buildJsonArray {
-                addJsonObject {
-                    put("type", "text")
-                    put("text", system)
-                    putJsonObject("cache_control") { put("type", "ephemeral") }
+                parts.forEachIndexed { i, part ->
+                    addJsonObject {
+                        put("type", "text")
+                        put("text", part)
+                        if (i == parts.lastIndex) putJsonObject("cache_control") { put("type", "ephemeral") }
+                    }
                 }
             })
             putJsonArray("messages") {
@@ -98,14 +107,15 @@ class OpenAiCompatibleChat(
     private val apiKey: String?,
     private val model: String,
 ) : AiChat {
-    override suspend fun complete(system: String, user: String, maxTokens: Int): AiReply = withContext(Dispatchers.IO) {
+    override suspend fun complete(system: String, user: String, maxTokens: Int, cachedContext: String): AiReply =
+        withContext(Dispatchers.IO) {
         val body = buildJsonObject {
             put("model", model)
             put("max_tokens", maxTokens)
             putJsonArray("messages") {
                 addJsonObject {
                     put("role", "system")
-                    put("content", system)
+                    put("content", listOf(system, cachedContext).filter { it.isNotBlank() }.joinToString("\n\n"))
                 }
                 addJsonObject {
                     put("role", "user")

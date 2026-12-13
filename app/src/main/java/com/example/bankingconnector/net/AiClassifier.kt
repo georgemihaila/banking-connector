@@ -58,9 +58,11 @@ class AiClassifier(
     ): Classification {
         val categoryLines = categories.joinToString("\n") { "${it.id}: ${it.name}" }
         val hintText = if (hints.isBlank()) "" else "\n\nUser instructions for this kind of notification (follow them): $hints"
-        val user = "App: $appLabel\nTitle: $title\nText: $text\n\nCategories (use only these ids, or null):\n$categoryLines$hintText"
+        val user = "App: $appLabel\nTitle: $title\nText: $text$hintText"
+        // The category list is the same for every notification of this destination, so it is sent as cached context.
+        val categoriesContext = "Categories (use only these ids, or null):\n$categoryLines"
 
-        val reply = chat.complete(systemPrompt, user, MAX_REPLY_TOKENS)
+        val reply = chat.complete(systemPrompt, user, MAX_REPLY_TOKENS, cachedContext = categoriesContext)
         // Counted as soon as the service answers, even if its reply is then unusable: those tokens were still spent.
         val input = reply.inputTokens
         val output = reply.outputTokens
