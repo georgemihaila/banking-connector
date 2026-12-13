@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -12,6 +13,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -49,7 +51,15 @@ class AnthropicChat(
         val body = buildJsonObject {
             put("model", model)
             put("max_tokens", maxTokens)
-            put("system", system)
+            // The system prompt is the same on every call, so it is cached. Anthropic caches only prefixes above its
+            // minimum length; a shorter prompt is processed normally, with no error.
+            put("system", buildJsonArray {
+                addJsonObject {
+                    put("type", "text")
+                    put("text", system)
+                    putJsonObject("cache_control") { put("type", "ephemeral") }
+                }
+            })
             putJsonArray("messages") {
                 addJsonObject {
                     put("role", "user")
@@ -68,7 +78,12 @@ class AnthropicChat(
             .first { it.jsonObject["type"]?.jsonPrimitive?.contentOrNull == "text" }
             .jsonObject["text"]!!.jsonPrimitive.content
         val usage = root["usage"]?.jsonObject
-        AiReply(text, usage?.intOrNull("input_tokens"), usage?.intOrNull("output_tokens"))
+        // input_tokens leaves out the cached parts, so the three input counts are added to give the whole input.
+        val input = usage?.let {
+            listOf("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+                .sumOf { key -> it.intOrNull(key) ?: 0 }
+        }
+        AiReply(text, input, usage?.intOrNull("output_tokens"))
     }
 }
 
